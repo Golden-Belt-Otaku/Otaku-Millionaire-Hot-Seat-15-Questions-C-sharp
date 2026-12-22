@@ -54,7 +54,7 @@ namespace Otaku_Millionaire_Hot_Seat
                 AskFriendPic.Visible = false;
                 Forms.PlayerScreen.AskFriendPic.Visible = false;
             }
-            if (AskAudienceCount == 1)
+            if (AskAudienceCount >= 1)
             {
                 AskPic.Visible = false;
                 Forms.PlayerScreen.AskPic.Visible = false;
@@ -135,8 +135,6 @@ namespace Otaku_Millionaire_Hot_Seat
                 Money13.ForeColor = Color.White;
                 Money14.BackColor = Color.Green;
                 Money14.ForeColor = Color.White;
-                Money15.BackColor = Color.Green;
-                Money15.ForeColor = Color.White;
                 Money13.BackColor = Color.Green;
                 Money13.ForeColor = Color.White;
                 Money14.BackColor = Color.Green;
@@ -298,10 +296,11 @@ namespace Otaku_Millionaire_Hot_Seat
                 Forms.PlayerScreen.Money15.Visible = false;
                 Forms.PlayerScreen.Money14.Visible = false;
                 Forms.PlayerScreen.Money13.Visible = false;
-                Money15.BackColor = Color.Gold;
+                Money12.BackColor = Color.Gold;
                 Forms.PlayerScreen.Money12.BackColor = Color.Gold;
-                Money15.ForeColor = Color.White;
+                Money12.ForeColor = Color.White;
                 Forms.PlayerScreen.Money12.ForeColor = Color.White;
+                Money01.BackColor = Color.Green;
                 Money01.ForeColor = Color.White;
                 Money05.BackColor = Color.Green;
                 Money02.BackColor = Color.Green;
@@ -351,14 +350,14 @@ namespace Otaku_Millionaire_Hot_Seat
                 Money15.Visible = false;
                 Money14.Visible = false;
                 Money13.Visible = false;
-                Money15.Visible = false;
+                Money12.Visible = false;
                 Forms.PlayerScreen.Money15.Visible = false;
                 Forms.PlayerScreen.Money14.Visible = false;
                 Forms.PlayerScreen.Money13.Visible = false;
                 Forms.PlayerScreen.Money12.Visible = false;
-                Money14.BackColor = Color.Gold;
+                Money11.BackColor = Color.Gold;
                 Forms.PlayerScreen.Money11.BackColor = Color.Gold;
-                Money14.ForeColor = Color.White;
+                Money11.ForeColor = Color.White;
                 Forms.PlayerScreen.Money11.ForeColor = Color.White;
                 Money01.BackColor = Color.Green;
                 Money01.ForeColor = Color.White;
@@ -406,16 +405,16 @@ namespace Otaku_Millionaire_Hot_Seat
                 Money15.Visible = false;
                 Money14.Visible = false;
                 Money13.Visible = false;
-                Money15.Visible = false;
-                Money14.Visible = false;
+                Money12.Visible = false;
+                Money11.Visible = false;
                 Forms.PlayerScreen.Money15.Visible = false;
                 Forms.PlayerScreen.Money14.Visible = false;
                 Forms.PlayerScreen.Money13.Visible = false;
                 Forms.PlayerScreen.Money12.Visible = false;
                 Forms.PlayerScreen.Money11.Visible = false;
-                Money13.BackColor = Color.Gold;
+                Money10.BackColor = Color.Gold;
                 Forms.PlayerScreen.Money10.BackColor = Color.Gold;
-                Money13.ForeColor = Color.White;
+                Money10.ForeColor = Color.White;
                 Forms.PlayerScreen.Money10.ForeColor = Color.White;
                 Money01.BackColor = Color.Green;
                 Money01.ForeColor = Color.White;
@@ -564,7 +563,7 @@ namespace Otaku_Millionaire_Hot_Seat
             Forms.PlayerScreen.AskFriendPic.Visible = false;
             DoubleDipPic.Visible = false;
             Forms.PlayerScreen.DoubleDipPic.Visible = false;
-            count = 4;
+            btnSecondChance.Visible = false;
         }
     }
 }

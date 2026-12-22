@@ -31,6 +31,7 @@ namespace Otaku_Millionaire_Hot_Seat
         private int passcount = default(int);
         private int guess = default(int);
         private int DDEnable = 0;
+        private bool clockKick;
         private void Q06_Load(object sender, EventArgs e)
         {
             GPlayersRemaining = Forms.Q05.GPlayersRemaining;
@@ -72,7 +73,7 @@ namespace Otaku_Millionaire_Hot_Seat
             }
             else if (GPlayersRemaining == 2)
             {
-                AmountAtRisk.Text = "¥20,000";
+                AmountAtRisk.Text = "¥10,000";
                 QuestionValue.Text = "¥200";
                 Forms.PlayerScreen.QuestionValue.Text = QuestionValue.Text;
             }
@@ -80,6 +81,12 @@ namespace Otaku_Millionaire_Hot_Seat
             {
                 AmountAtRisk.Text = "¥10,000";
                 QuestionValue.Text = "¥100";
+                Forms.PlayerScreen.QuestionValue.Text = QuestionValue.Text;
+            }
+            if (passUsage >= GPlayersRemaining)
+            {
+                PassPic.Visible = false;
+                Forms.PlayerScreen.PassPic.Visible = false;
             }
             TopPrizeQuestionRemaining.Text = Convert.ToString(questionsRemaining);
             SafeHavenQuestionsRemaining.Text = Convert.ToString(SHQuestionsRemaining);
@@ -170,6 +177,7 @@ namespace Otaku_Millionaire_Hot_Seat
                 ChoiceC.Visible = true;
                 ChoiceD.Visible = true;
                 Forms.PlayerScreen.ShowChoices();
+                clockKick = true;
                 SecondsClock.Start();
                 TenthsClock.Start();
                 GameAudio.Stop();
@@ -219,8 +227,11 @@ namespace Otaku_Millionaire_Hot_Seat
                         TrustPic.Visible = false;
                         Forms.PlayerScreen.TrustPic.Visible = false;
                     }
-                    PassPic.Visible = true;
-                    Forms.PlayerScreen.PassPic.Visible = true;
+                    if (passUsage < GPlayersRemaining)
+                    {
+                        PassPic.Visible = true;
+                        Forms.PlayerScreen.PassPic.Visible = true;
+                    }
                 }
                 else
                 {
@@ -242,7 +253,7 @@ namespace Otaku_Millionaire_Hot_Seat
                     }
                     else if (GPlayersRemaining == 4)
                     {
-                        TopPrizeAmount.Text = "¥100,000";
+                        TopPrizeAmount.Text = "¥100,000";
                         AmountAtRisk.Text = "¥50,000";
                     }
                     else if (GPlayersRemaining == 3)
@@ -290,8 +301,8 @@ namespace Otaku_Millionaire_Hot_Seat
                         TrustPic.Visible = false;
                         Forms.PlayerScreen.TrustPic.Visible = false;
                     }
-                    PassPic.Visible = true;
-                    Forms.PlayerScreen.PassPic.Visible = true;
+                    PassPic.Visible = passUsage < GPlayersRemaining;
+                    Forms.PlayerScreen.PassPic.Visible = passUsage < GPlayersRemaining;
                 }
                 else
                 {
@@ -309,8 +320,9 @@ namespace Otaku_Millionaire_Hot_Seat
         {
             if (TimeTenths == 0)
             {
-                if (TimeSeconds == 30 | TimeSeconds == 15)
+                if (clockKick)
                 {
+                    clockKick = false;
                     TimeSeconds -= 1;
                     Seconds.Text = Convert.ToString(TimeSeconds);
                     Forms.PlayerScreen.Seconds.Text = Seconds.Text;
@@ -442,10 +454,12 @@ namespace Otaku_Millionaire_Hot_Seat
             if (choice == answer)
             {
                 Correct.Visible = true;
+                Incorrect.Visible = false;
             }
             else
             {
                 Incorrect.Visible = true;
+                Correct.Visible = false;
                 if (DoubleDipCount == 1 | DDEnable == 0)
                 {
                     var selection3 = answer;
@@ -719,6 +733,7 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         public void RestartQuestionClock()
         {
+            clockKick = true;
             SecondsClock.Start();
             TenthsClock.Start();
             if (TimeSeconds == 30)

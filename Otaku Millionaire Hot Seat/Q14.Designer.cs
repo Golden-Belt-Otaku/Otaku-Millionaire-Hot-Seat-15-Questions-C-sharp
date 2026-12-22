@@ -258,7 +258,7 @@ namespace Otaku_Millionaire_Hot_Seat
             this.Controls.Add(this.Question1);
             this.Controls.Add(this.ChoiceD);
             this.Name = "Q14";
-            this.Text = "Q14";
+            this.Text = "Question 14";
             ((System.ComponentModel.ISupportInitialize)(this.AskPic)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.DoubleDipPic)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.TrustPic)).EndInit();

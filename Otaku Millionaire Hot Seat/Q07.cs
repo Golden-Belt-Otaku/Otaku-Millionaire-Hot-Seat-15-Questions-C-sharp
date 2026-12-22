@@ -31,6 +31,7 @@ namespace Otaku_Millionaire_Hot_Seat
         private int passcount = default(int);
         private int guess = default(int);
         private int DDEnable = 0;
+        private bool clockKick;
         private void Q07_Load(object sender, EventArgs e)
         {
             GPlayersRemaining = Forms.Q06.GPlayersRemaining;
@@ -54,7 +55,7 @@ namespace Otaku_Millionaire_Hot_Seat
             }
             else if (GPlayersRemaining == 5)
             {
-                if (Forms.Q03.QuestionValue.Text == "¥1,000")
+                if (Forms.Q06.QuestionValue.Text == "¥1,000")
                 {
                     GameAudio.Play(Properties.Resources.LevelTransitionMusic, AudioPlayMode.Background);
                 }
@@ -84,14 +85,14 @@ namespace Otaku_Millionaire_Hot_Seat
             else if (GPlayersRemaining == 2)
             {
                 GameAudio.Play(Properties.Resources.QuestionTransitionMusic, AudioPlayMode.Background);
-                AmountAtRisk.Text = "¥30,000";
+                AmountAtRisk.Text = "¥10,000";
                 QuestionValue.Text = "¥300";
                 Forms.PlayerScreen.QuestionValue.Text = QuestionValue.Text;
             }
             else
             {
                 GameAudio.Play(Properties.Resources.QuestionTransitionMusic, AudioPlayMode.Background);
-                AmountAtRisk.Text = "¥30,000";
+                AmountAtRisk.Text = "¥10,000";
                 QuestionValue.Text = "¥200";
                 Forms.PlayerScreen.QuestionValue.Text = QuestionValue.Text;
             }
@@ -212,6 +213,7 @@ namespace Otaku_Millionaire_Hot_Seat
                 ChoiceC.Visible = true;
                 ChoiceD.Visible = true;
                 Forms.PlayerScreen.ShowChoices();
+                clockKick = true;
                 SecondsClock.Start();
                 TenthsClock.Start();
                 GameAudio.Stop();
@@ -361,8 +363,9 @@ namespace Otaku_Millionaire_Hot_Seat
         {
             if (TimeTenths == 0)
             {
-                if (TimeSeconds == 30 | TimeSeconds == 15)
+                if (clockKick)
                 {
+                    clockKick = false;
                     TimeSeconds -= 1;
                     Seconds.Text = Convert.ToString(TimeSeconds);
                     Forms.PlayerScreen.Seconds.Text = Seconds.Text;
@@ -494,10 +497,12 @@ namespace Otaku_Millionaire_Hot_Seat
             if (choice == answer)
             {
                 Correct.Visible = true;
+                Incorrect.Visible = false;
             }
             else
             {
                 Incorrect.Visible = true;
+                Correct.Visible = false;
                 if (DoubleDipCount == 1 | DDEnable == 0)
                 {
                     var selection3 = answer;
@@ -599,8 +604,8 @@ namespace Otaku_Millionaire_Hot_Seat
                 }
                 else if (GPlayersRemaining == 5)
                 {
-                    Forms.PlayerScreen.Money07.BackColor = Color.Green;
-                    Forms.PlayerScreen.Money07.ForeColor = Color.White;
+                    Forms.PlayerScreen.Money06.BackColor = Color.Green;
+                    Forms.PlayerScreen.Money06.ForeColor = Color.White;
                 }
                 else if (GPlayersRemaining == 4)
                 {
@@ -771,6 +776,7 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         public void RestartQuestionClock()
         {
+            clockKick = true;
             SecondsClock.Start();
             TenthsClock.Start();
             if (TimeSeconds == 30)

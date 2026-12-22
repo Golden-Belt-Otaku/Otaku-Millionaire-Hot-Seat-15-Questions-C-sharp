@@ -56,7 +56,7 @@ namespace Otaku_Millionaire_Hot_Seat
             Forms.PlayerScreen.Seconds.Text = Convert.ToString(45);
             Forms.PlayerScreen.Tenths.Text = Convert.ToString(0);
             QuestionLoading();
-            if (GPlayerNumber == 6 & Forms.Level4MoneyTree.Money15.Text == "¥2,000,000")
+            if (GPlayersRemaining == 6 & Forms.Level4MoneyTree.Money15.Text == "¥2,000,000")
             {
                 AmountAtRisk.Text = "¥1,999,000";
                 TopPrizeAmount.Text = "¥2,000,000";
@@ -83,7 +83,7 @@ namespace Otaku_Millionaire_Hot_Seat
             }
             else if (GPlayersRemaining == 2)
             {
-                AmountAtRisk.Text = " ¥19,000";
+                AmountAtRisk.Text = "¥19,000";
                 TopPrizeAmount.Text = "¥20,000";
             }
             else
@@ -105,7 +105,7 @@ namespace Otaku_Millionaire_Hot_Seat
                 AskFriendPic.Visible = false;
                 Forms.PlayerScreen.AskFriendPic.Visible = false;
             }
-            if (AskAudienceCount == 1 | Forms.Level4MoneyTree.AskPic.Visible == false)
+            if (AskAudienceCount >= 1 | Forms.Level4MoneyTree.AskPic.Visible == false)
             {
                 AskPic.Visible = false;
                 Forms.PlayerScreen.AskPic.Visible = false;
@@ -387,10 +387,12 @@ namespace Otaku_Millionaire_Hot_Seat
             if (choice == answer)
             {
                 Correct.Visible = true;
+                Incorrect.Visible = false;
             }
             else
             {
                 Incorrect.Visible = true;
+                Correct.Visible = false;
                 var selection3 = answer;
                 if (selection3 == ChoiceA.Text)
                 {
@@ -501,7 +503,7 @@ namespace Otaku_Millionaire_Hot_Seat
                 AskFriendPic.Visible = false;
                 AskPic.Visible = false;
                 Forms.PlayerScreen.AskFriendPic.Visible = false;
-                Forms.PlayerScreen.PassPic.Visible = false;
+                Forms.PlayerScreen.AskPic.Visible = false;
                 DDEnable = 1;
                 GameAudio.Stop();
                 GameAudio.Play(Properties.Resources.DoubleDipLifelineFirstGuess, AudioPlayMode.Background);
@@ -514,13 +516,13 @@ namespace Otaku_Millionaire_Hot_Seat
                     GameAudio.Stop();
                     questionsRemaining = questionsRemaining - 1;
                     TopPrizeQuestionRemaining.Text = Convert.ToString(questionsRemaining);
-                    if (GPlayersRemaining == 6)
+                    if (GPlayersRemaining != 6)
                     {
-                        GameAudio.Play(Properties.Resources.Question15MillionYenQuestion, AudioPlayMode.Background);
+                        GameAudio.Play(Properties.Resources.RegularWin, AudioPlayMode.Background);
                     }
                     else
                     {
-                        GameAudio.Play(Properties.Resources.Questions14and15, AudioPlayMode.Background);
+                        GameAudio.Play(Properties.Resources.MilllionYenWin, AudioPlayMode.Background);
                     }
                     MasterButton.Enabled = true;
                     DoubleDipPic.Visible = false;
@@ -655,6 +657,10 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         private void AskPic_Click(object sender, EventArgs e)
         {
+            if (AskAudienceCount > 0)
+            {
+                return;
+            }
             asklifeline();
             Forms.AskResult.Show();
         }

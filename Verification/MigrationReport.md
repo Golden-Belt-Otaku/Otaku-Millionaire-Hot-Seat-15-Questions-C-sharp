@@ -46,6 +46,21 @@ Final clean-build verification: **passed**. The C#-only solution rebuilt success
 
 Run `Verification/Run.ps1 -Configuration Release` to reproduce the final verification. Temporary baseline executables, generated VB intermediates, and conversion scripts were removed after verification.
 
+## Gameplay fixes after migration
+
+On 2026-12-21 a code review found defects that were present in the original Visual Basic game and had been carried over unchanged. They were fixed in the C# source, so the application intentionally no longer matches the Visual Basic baseline in these places:
+
+- Player screen: questions 3–5 no longer appear blank; the question value is shown correctly on questions 1, 2, 6 and 9.
+- Answers: choosing a second answer can no longer leave both Correct and Incorrect showing; on questions 1–5 the answer locks after the first choice or a timeout, and Pass only works during the answer window.
+- Lifelines: an exhausted Pass stays hidden on questions 2–6; Ask the Audience is single-use; Double Dip hides the audience icon on the player screen and follows the correct step, cue and prize sound on questions 10, 13 and 15.
+- Clock: the 30-second clock on questions 6–10 drops its extra second once per start or restart, not whenever it reads 30 or 15.
+- Counters and amounts: questions remaining starts at 15 and is no longer decremented twice on question 8; amount at risk is corrected on questions 6 and 7; question 7 highlights the right money-tree row and reads the previous question for its transition music; question 11 plays its own wrong-answer cue.
+- Level 4: Second Chance starts hidden, appears only for 5 or 6 players, works once and no longer blocks Resume Game; the host money tree marks the right rows for 1–3 players; the ¥2,000,000 second-chance prize is reachable and paid.
+- Application exit: the process ends once no visible, closeable host window remains.
+- Cosmetic: a stray control character in a prize label, a leading space in an amount, and the window titles of questions 13–15.
+
+The `core` and `edges` baselines were re-recorded from the fixed build after every difference from the Visual Basic baseline was traced to one of the fixes above. `extended` and `imports` were byte-identical and were not touched. The synthetic `timeout/45`, `/30` and `/15` checkpoints for questions 6–10 changed because the runner sets the clock value directly and fires one tenths tick. `Baselines/metadata.json` records the new sizes and hashes; the Visual Basic baseline remains in Git history.
+
 ## Environment and limits
 
 Validation used Windows, .NET Framework 4.8.1, a 1920×1080 primary display at 100% scaling, and English numeric formatting. Only one physical display was available: both host and player windows were exercised, but physical second-monitor placement was not tested. Snapshots include layout/font details, so different DPI, fonts, or locale can require investigation rather than blindly updating baselines.

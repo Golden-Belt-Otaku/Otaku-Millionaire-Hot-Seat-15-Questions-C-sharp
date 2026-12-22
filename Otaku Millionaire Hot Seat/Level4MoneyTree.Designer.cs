@@ -319,6 +319,7 @@ namespace Otaku_Millionaire_Hot_Seat
             this.btnSecondChance.TabIndex = 89;
             this.btnSecondChance.Text = "Second Chance";
             this.btnSecondChance.UseVisualStyleBackColor = true;
+            this.btnSecondChance.Visible = false;
             this.DoubleDipPic.Image = Otaku_Millionaire_Hot_Seat.Properties.Resources.Double_Dip_Lifeline;
             this.DoubleDipPic.Location = new System.Drawing.Point(1033, 44);
             this.DoubleDipPic.Name = "DoubleDipPic";

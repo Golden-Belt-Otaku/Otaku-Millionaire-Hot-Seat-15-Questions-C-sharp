@@ -25,7 +25,15 @@ namespace Otaku_Millionaire_Hot_Seat
                     winnings = Forms.Q15.WonSoFar.Text;
                 }
                 var selection1 = winnings;
-                if (selection1 == "¥1,000,000")
+                if (selection1 == "¥2,000,000")
+                {
+                    AmountWon.Text = "¥2,000,000";
+                    Forms.PlayerScreen.AmountWon.Text = "¥2,000,000";
+                    Forms.PlayerScreen.EndShowLogo.Visible = true;
+                    Forms.PlayerScreen.AmountWon.Visible = true;
+                    Forms.PlayerScreen.EndOfGame();
+                }
+                else if (selection1 == "¥1,000,000")
                 {
                     AmountWon.Text = "¥1,000,000";
                     Forms.PlayerScreen.AmountWon.Text = "¥1,000,000";

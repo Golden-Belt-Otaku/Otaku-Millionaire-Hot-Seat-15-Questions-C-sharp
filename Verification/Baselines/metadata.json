@@ -4,9 +4,9 @@
   "suites": {
     "core": {
       "checkpoints": 467,
-      "bytes": 6835351,
-      "sha256": "3a8881976aaa06e2e6d7789d8f5ea39d2994ad93468a9a49c02e83291d86c702",
-      "parity": "exact"
+      "bytes": 6835681,
+      "sha256": "e15cc5ab13eb518ca5d9911017b0d18107928e4b2976338e46b4450bc6d1510f",
+      "parity": "exact with the Visual Basic baseline except for the documented gameplay fixes"
     },
     "extended": {
       "checkpoints": 29,
@@ -22,9 +22,17 @@
     },
     "edges": {
       "checkpoints": 112,
-      "bytes": 1687315,
-      "sha256": "63b014f876b9ff46deeadd0519b32d44711a23a14a93b97840445b8b296ab5f4",
-      "parity": "exact"
+      "bytes": 1687318,
+      "sha256": "0addefdc34355e92c0ec94bcb81d9a7b986bcfdfe5d45c856ffb61cbfd16b43f",
+      "parity": "exact with the Visual Basic baseline except for the documented gameplay fixes"
     }
+  },
+  "rerecorded": {
+    "date": "2026-12-21",
+    "suites": [
+      "core",
+      "edges"
+    ],
+    "reason": "Gameplay bug fixes; see MigrationReport.md, \"Gameplay fixes after migration\""
   }
 }

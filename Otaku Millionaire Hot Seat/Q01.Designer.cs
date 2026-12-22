@@ -136,7 +136,7 @@ namespace Otaku_Millionaire_Hot_Seat
             this.TopPrizeQuestionRemaining.Name = "TopPrizeQuestionRemaining";
             this.TopPrizeQuestionRemaining.Size = new System.Drawing.Size(64, 46);
             this.TopPrizeQuestionRemaining.TabIndex = 10;
-            this.TopPrizeQuestionRemaining.Text = "12";
+            this.TopPrizeQuestionRemaining.Text = "15";
             this.SafeHavenQuestionsRemaining.AutoSize = true;
             this.SafeHavenQuestionsRemaining.BackColor = System.Drawing.Color.Orange;
             this.SafeHavenQuestionsRemaining.Font = new System.Drawing.Font("Microsoft Sans Serif", 30.0f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));

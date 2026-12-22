@@ -13,7 +13,7 @@ namespace Otaku_Millionaire_Hot_Seat
         internal string[] Q1GamePlay = new string[14];
         internal int GPlayersRemaining = 6;
         internal int GPlayerNumber = 1;
-        internal int questionsRemaining = 12;
+        internal int questionsRemaining = 15;
         internal int SHQuestionsRemaining = 5;
         internal int passUsage = default(int);
         internal int TimeSeconds = 15;
@@ -33,6 +33,7 @@ namespace Otaku_Millionaire_Hot_Seat
             Forms.PlayerScreen.Placeholder.Visible = true;
             Forms.PlayerScreen.Tenths.Visible = true;
             Forms.PlayerScreen.QuestionValue.Visible = true;
+            Forms.PlayerScreen.QuestionValue.Text = QuestionValue.Text;
             QuestionLoading();
             Forms.Level1MoneyTree.Close();
             GameAudio.Play(Properties.Resources.StartGame, AudioPlayMode.Background);
@@ -230,21 +231,25 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         private void ChoiceA_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceA.Checked || MasterButton.Enabled) return;
             choice = ChoiceA.Text;
             FinalAnswer();
         }
         private void ChoiceB_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceB.Checked || MasterButton.Enabled) return;
             choice = ChoiceB.Text;
             FinalAnswer();
         }
         private void ChoiceC_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceC.Checked || MasterButton.Enabled) return;
             choice = ChoiceC.Text;
             FinalAnswer();
         }
         private void ChoiceD_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceD.Checked || MasterButton.Enabled) return;
             choice = ChoiceD.Text;
             FinalAnswer();
         }
@@ -276,10 +281,12 @@ namespace Otaku_Millionaire_Hot_Seat
             if (choice == answer)
             {
                 Correct.Visible = true;
+                Incorrect.Visible = false;
             }
             else
             {
                 Incorrect.Visible = true;
+                Correct.Visible = false;
                 var selection3 = answer;
                 if (selection3 == ChoiceA.Text)
                 {
@@ -366,6 +373,7 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         private void PassPic_Click(object sender, EventArgs e)
         {
+            if (MasterButton.Enabled || !ChoiceA.Visible) return;
             if (passcount == 0)
             {
                 TenthsClock.Stop();

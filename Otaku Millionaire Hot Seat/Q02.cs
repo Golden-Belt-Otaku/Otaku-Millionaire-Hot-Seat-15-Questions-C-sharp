@@ -33,6 +33,11 @@ namespace Otaku_Millionaire_Hot_Seat
             questionsRemaining = Forms.Q01.questionsRemaining;
             SHQuestionsRemaining = Forms.Q01.SHQuestionsRemaining;
             passUsage = Forms.Q01.passUsage;
+            if (passUsage >= GPlayersRemaining)
+            {
+                PassPic.Visible = false;
+                Forms.PlayerScreen.PassPic.Visible = false;
+            }
             TopPrizeAmount.Text = Forms.Q01.TopPrizeAmount.Text;
             Forms.PlayerScreen.Seconds.Text = Convert.ToString(15);
             Forms.PlayerScreen.Tenths.Text = Convert.ToString(0);
@@ -46,6 +51,7 @@ namespace Otaku_Millionaire_Hot_Seat
             {
                 QuestionValue.Text = "¥100";
                 AmountAtRisk.Text = "¥150,000";
+                Forms.PlayerScreen.QuestionValue.Text = QuestionValue.Text;
             }
             TopPrizeQuestionRemaining.Text = Convert.ToString(questionsRemaining);
             SafeHavenQuestionsRemaining.Text = Convert.ToString(SHQuestionsRemaining);
@@ -174,14 +180,14 @@ namespace Otaku_Millionaire_Hot_Seat
                 }
                 else
                 {
-                    Forms.Q03.Show();
                     Forms.PlayerScreen.ResetQuestionArea();
+                    Forms.Q03.Show();
                 }
             }
             else if (selection1 == 4)
             {
-                Forms.Q03.Show();
                 Forms.PlayerScreen.ResetQuestionArea();
+                Forms.Q03.Show();
             }
             ButtonCount += 1;
         }
@@ -267,21 +273,25 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         private void ChoiceA_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceA.Checked || MasterButton.Enabled) return;
             choice = ChoiceA.Text;
             FinalAnswer();
         }
         private void ChoiceB_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceB.Checked || MasterButton.Enabled) return;
             choice = ChoiceB.Text;
             FinalAnswer();
         }
         private void ChoiceC_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceC.Checked || MasterButton.Enabled) return;
             choice = ChoiceC.Text;
             FinalAnswer();
         }
         private void ChoiceD_CheckedChanged(object sender, EventArgs e)
         {
+            if (!ChoiceD.Checked || MasterButton.Enabled) return;
             choice = ChoiceD.Text;
             FinalAnswer();
         }
@@ -313,10 +323,12 @@ namespace Otaku_Millionaire_Hot_Seat
             if (choice == answer)
             {
                 Correct.Visible = true;
+                Incorrect.Visible = false;
             }
             else
             {
                 Incorrect.Visible = true;
+                Correct.Visible = false;
                 var selection3 = answer;
                 if (selection3 == ChoiceA.Text)
                 {
@@ -409,6 +421,7 @@ namespace Otaku_Millionaire_Hot_Seat
         }
         private void PassPic_Click(object sender, EventArgs e)
         {
+            if (MasterButton.Enabled || !ChoiceA.Visible) return;
             if (passcount == 0)
             {
                 TenthsClock.Stop();

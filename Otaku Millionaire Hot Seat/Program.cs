@@ -16,7 +16,7 @@ namespace Otaku_Millionaire_Hot_Seat
         }
     }
 
-    // The original application exits after all forms close, not when Welcome closes.
+    // Exits once no visible host window remains (hidden Welcome and the uncloseable PlayerScreen/AskResult do not count).
     internal sealed class GameApplicationContext : ApplicationContext
     {
         private readonly Timer lifetime = new Timer { Interval = 100 };
@@ -25,7 +25,7 @@ namespace Otaku_Millionaire_Hot_Seat
             Forms.Welcome.Show();
             lifetime.Tick += (sender, args) =>
             {
-                if (Application.OpenForms.Count == 0) ExitThread();
+                if (!Application.OpenForms.Cast<Form>().Any(f => f.Visible && f.ControlBox)) ExitThread();
             };
             lifetime.Start();
         }
