@@ -27,7 +27,8 @@ namespace Otaku_Millionaire_Hot_Seat.UI
     /// <summary>
     /// The colours of the original game, in one place so that the host's screen and the Player Screen always
     /// agree: green with white text for won and correct, orange for a locked answer, red for missed, gold for
-    /// the top prize, and yellow, orange and red for a clock that is running out.
+    /// the top prize, and yellow, orange and red for a clock that is running out. One colour is not the
+    /// original's: the text of the top prize that is left is black on gold, where the original had white.
     /// </summary>
     public static class Palette
     {
@@ -63,7 +64,8 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 case RungColor.Gold:
                     return new Swatch(true, Color.Gold, Color.Black);
                 case RungColor.TopPrize:
-                    return new Swatch(true, Color.Gold, Color.White);
+                    // Black, not the white of the original: white on gold cannot be read on a projector.
+                    return new Swatch(true, Color.Gold, Color.Black);
                 default:
                     return Plain;
             }

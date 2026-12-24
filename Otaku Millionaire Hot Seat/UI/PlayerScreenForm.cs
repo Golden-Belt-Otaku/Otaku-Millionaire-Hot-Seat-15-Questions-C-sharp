@@ -15,11 +15,22 @@ namespace Otaku_Millionaire_Hot_Seat.UI
     /// it: it opens, changes its picture, goes full screen and moves to another display without becoming
     /// the active window. F11 or a double click switches full screen on and off, Esc leaves it. Closing the
     /// window only hides it, unless <see cref="ClosingAllowed"/> is set.
+    /// <para>
+    /// While a show runs and the window is full screen on a display of its own (see
+    /// <see cref="HoldsDisplay"/>), it is what the audience sees and is not to be disturbed by a slip of
+    /// the hand: it stays in front of the host's window on its display, a click on it does nothing and
+    /// does not take the keyboard away from the host's window, and neither a double click nor Esc takes
+    /// it out of full screen. F11 and the menu of the host's window still do.
+    /// </para>
     /// </remarks>
     public sealed class PlayerScreenForm : Form
     {
         private const int DisplayChangeMessage = 0x007E;
         private const int CloseMessage = 0x0010;
+        private const int MouseActivateMessage = 0x0021;
+
+        /// <summary>Answer to <see cref="MouseActivateMessage"/>: the click does not make the window active and is dropped.</summary>
+        private const int NotActiveAndNoClick = 4;
         private const int ShowNoActivate = 4;
         private const uint KeepPlaceAndFocus = 0x0001 | 0x0002 | 0x0010 | 0x0200;   // no size, no move, no activate, no owner z-order
         private const long KeyRepeat = 0x40000000L;
@@ -43,6 +54,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private bool _watchGone;            // the timer was disposed
         private bool _wasMaximized;         // before full screen
         private Rectangle _windowBounds;    // where the window was before full screen
+        private Form _coveredBy;            // see CoveredBy
 
         /// <summary>Creates the window. It shows the logo until <see cref="Render"/> is called.</summary>
         public PlayerScreenForm()
@@ -65,6 +77,38 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         /// <summary>Raised when the window entered or left full screen.</summary>
         public event EventHandler FullScreenChanged;
+
+        /// <summary>Raised when <see cref="CoveredBy"/> has changed.</summary>
+        internal event EventHandler CoveredByChanged;
+
+        /// <summary>The host's window. While the show holds this window's display, it does not give way to that one.</summary>
+        internal Form HostWindow { get; set; }
+
+        /// <summary>
+        /// Asked whenever it matters: true while a show is running and this window is on a display
+        /// other than the one the host's window belongs on. Null (the default) and false leave the
+        /// window as it is outside a show.
+        /// </summary>
+        internal Func<bool> HoldsDisplay { get; set; }
+
+        /// <summary>
+        /// While the show holds this window's display: another window of the program (the help,
+        /// About) that lies on that display, so that this window has gone behind it. Null otherwise.
+        /// </summary>
+        internal Form CoveredBy
+        {
+            get { return _coveredBy; }
+        }
+
+        /// <summary>
+        /// True when two rectangles overlap by more than a sliver: a window with these bounds counts
+        /// as being on a display with those bounds.
+        /// </summary>
+        internal static bool SharesDisplay(Rectangle window, Rectangle display)
+        {
+            Rectangle shared = Rectangle.Intersect(window, display);
+            return shared.Width > SharedPixels && shared.Height > SharedPixels;
+        }
 
         /// <summary>
         /// True while the window covers the whole display it is on, without a border and in front of the
@@ -280,7 +324,8 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
             if (keyData == Keys.Escape && _fullScreen)
             {
-                if (!repeated)
+                // Not in the middle of a show: F11 is the key for that.
+                if (!repeated && !HeldForShow)
                 {
                     FullScreen = false;
                 }
@@ -388,6 +433,14 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                     _closeRequest = before;
                 }
 
+                return;
+            }
+
+            if (m.Msg == MouseActivateMessage && HeldForShow)
+            {
+                // A click on the audience's screen in the middle of a show: the keyboard stays with
+                // the host's window, and the click does nothing here.
+                m.Result = new IntPtr(NotActiveAndNoClick);
                 return;
             }
 
@@ -617,10 +670,42 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         }
 
         /// <summary>
+        /// True while a show is running and this window is full screen on a display of its own: one of
+        /// two or more, and not the one the host's window belongs on (<see cref="HoldsDisplay"/>).
+        /// </summary>
+        private bool HeldForShow
+        {
+            get
+            {
+                Func<bool> holds = HoldsDisplay;
+                if (!_fullScreen || holds == null || IsDisposed || !IsHandleCreated || Screen.AllScreens.Length < 2)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    return holds();
+                }
+                catch (Exception)
+                {
+                    // Whatever is wrong with the question, the window is as it is outside a show.
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>
         /// Keeps a full-screen window in front of everything, the taskbar included, as long as it has a
         /// display to itself. With a single display, or while another window of this program is on the
         /// same display, it behaves like any other window, so that the host can always get back to the
         /// host's screen.
+        /// <para>
+        /// While the show holds the display (<see cref="HeldForShow"/>) the host's window is no such
+        /// neighbour: this window stays in front of it, and the host's window, which belongs on
+        /// another display, is put back there by itself. The other windows of the program are given
+        /// way to as ever, and <see cref="CoveredBy"/> names the one that is.
+        /// </para>
         /// </summary>
         private void UpdateFront()
         {
@@ -631,15 +716,21 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             Form neighbour = null;
+            Form notCounted = null;
+            bool held = false;
             bool front = _fullScreen
                          && Visible
                          && WindowState != FormWindowState.Minimized
                          && Screen.AllScreens.Length > 1;
             if (front)
             {
-                neighbour = NeighbourOnDisplay();
+                held = HeldForShow;
+                notCounted = held ? HostWindow : null;
+                neighbour = NeighbourOnDisplay(notCounted);
                 front = neighbour == null;
             }
+
+            NoteCoveredBy(held ? neighbour : null);
 
             if (front)
             {
@@ -656,7 +747,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 // display was taken away) was behind until now: let it come forward.
                 if (neighbour == null && Visible)
                 {
-                    neighbour = NeighbourOnDisplay();
+                    neighbour = NeighbourOnDisplay(notCounted);
                 }
 
                 if (neighbour != null && neighbour.IsHandleCreated)
@@ -667,24 +758,39 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         }
 
         /// <summary>Another window of this program that is on the same display, or null.</summary>
-        private Form NeighbourOnDisplay()
+        /// <param name="notCounted">A window that is not looked at, or null.</param>
+        private Form NeighbourOnDisplay(Form notCounted)
         {
             Rectangle display = CurrentDisplay().Bounds;
             foreach (Form form in Application.OpenForms)
             {
-                if (form == this || form.IsDisposed || !form.Visible || form.WindowState == FormWindowState.Minimized)
+                if (form == this || form == notCounted || form.IsDisposed || !form.Visible || form.WindowState == FormWindowState.Minimized)
                 {
                     continue;
                 }
 
-                Rectangle shared = Rectangle.Intersect(form.Bounds, display);
-                if (shared.Width > SharedPixels && shared.Height > SharedPixels)
+                if (SharesDisplay(form.Bounds, display))
                 {
                     return form;
                 }
             }
 
             return null;
+        }
+
+        private void NoteCoveredBy(Form window)
+        {
+            if (ReferenceEquals(window, _coveredBy))
+            {
+                return;
+            }
+
+            _coveredBy = window;
+            EventHandler handler = CoveredByChanged;
+            if (handler != null)
+            {
+                handler(this, EventArgs.Empty);
+            }
         }
 
         private void UpdateWatch()
@@ -703,7 +809,9 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         private void OnCanvasDoubleClick(object sender, MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left)
+            // Not in the middle of a show (the window can be the active one all the same, chosen from
+            // the taskbar or with Alt+Tab, and then takes its clicks).
+            if (e.Button == MouseButtons.Left && !HeldForShow)
             {
                 FullScreen = !FullScreen;
             }

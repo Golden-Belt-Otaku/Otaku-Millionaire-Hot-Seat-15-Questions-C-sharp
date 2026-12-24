@@ -167,8 +167,11 @@ namespace Otaku_Millionaire_Hot_Seat.Game
         // and also "(A) ", "[B] ", "(A): " and the full-width letters, colon, full stop and brackets.
         // (Behind a bracket only a colon is taken off with the letter: a dash or a full stop there
         // can belong to the text, as in "(B) -5" and "(C) .5".)
+        // A dash that follows a blank and stands directly before a digit is a minus sign and no such
+        // sign: "A -5" is not the letter A in front of a 5. Nothing is taken off there, so that a 5 on
+        // line 9 is never read as that choice. ("A - 5", "A -Kyoto" and "A-5" are lettered as before.)
         private static readonly Regex OwnLetter = new Regex(
-            @"^(?:(?<letter>[A-D\uFF21-\uFF24\uFF41-\uFF44])\s*[:.)\-\u2013\u2014\uFF1A\uFF0E\uFF09]|[(\[\uFF08\uFF3B](?<letter>[A-D\uFF21-\uFF24\uFF41-\uFF44])[)\]\uFF09\uFF3D](?:\s*[:\uFF1A])?)\s*(?=\S)",
+            @"^(?:(?<letter>[A-D\uFF21-\uFF24\uFF41-\uFF44])(?!\s+[\-\u2013\u2014]\.?\d)\s*[:.)\-\u2013\u2014\uFF1A\uFF0E\uFF09]|[(\[\uFF08\uFF3B](?<letter>[A-D\uFF21-\uFF24\uFF41-\uFF44])[)\]\uFF09\uFF3D](?:\s*[:\uFF1A])?)\s*(?=\S)",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
         /// <summary>The place (0 to 3) a letter stands for, in either width and case; -1 for any other character.</summary>
@@ -1147,6 +1150,37 @@ namespace Otaku_Millionaire_Hot_Seat.Game
             return WhitespaceRun.Replace(value ?? string.Empty, " ").Trim();
         }
 
+        /// <summary>
+        /// True when two questions are the same question for the audience: the same question text and
+        /// the same four answer choices. Texts are compared without the blanks around them, with every
+        /// run of blanks taken as one and without regard to capitals. The question text is compared as
+        /// one line (<see cref="Question.FullText"/>), so the same words broken into lines at other
+        /// places are the same text; the four choices may stand in another order. The topic, the correct
+        /// answer and the file are not looked at. False when either question is null.
+        /// </summary>
+        public static bool SameForTheAudience(Question first, Question second)
+        {
+            if (first == null || second == null)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(first, second))
+            {
+                return true;
+            }
+
+            Func<string, string> plain = text => NormalizeForMatch(text).ToUpperInvariant();
+            if (!string.Equals(plain(first.FullText), plain(second.FullText), StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            List<string> mine = first.Choices.Select(plain).OrderBy(c => c, StringComparer.Ordinal).ToList();
+            List<string> theirs = second.Choices.Select(plain).OrderBy(c => c, StringComparer.Ordinal).ToList();
+            return mine.SequenceEqual(theirs, StringComparer.Ordinal);
+        }
+
         /// <summary>What one of the nine lines holds, as the messages name it: "the topic", "choice A".</summary>
         private static string LineName(int index)
         {
@@ -1183,11 +1217,14 @@ namespace Otaku_Millionaire_Hot_Seat.Game
     public sealed class ImportPlan
     {
         internal ImportPlan(
-            IList<QuestionFileResult> slots, IList<string> skipped, string note, bool completeSet, bool countedFromZero, IList<bool> takenOneHigher)
+            IList<QuestionFileResult> slots, IList<string> skipped, string note, bool completeSet, bool countedFromZero, IList<bool> takenOneHigher,
+            IList<string> takenByNumber, string takenByNumberNote)
         {
             Slots = new ReadOnlyCollection<QuestionFileResult>(slots);
             Skipped = new ReadOnlyCollection<string>(skipped);
             Note = note ?? string.Empty;
+            TakenByNumber = new ReadOnlyCollection<string>(takenByNumber);
+            TakenByNumberNote = takenByNumberNote ?? string.Empty;
             CompleteSet = completeSet;
             CountedFromZero = countedFromZero;
             TakenOneHigher = new ReadOnlyCollection<bool>(takenOneHigher);
@@ -1232,6 +1269,23 @@ namespace Otaku_Millionaire_Hot_Seat.Game
 
         /// <summary>A remark for the host in plain words (why files were left out), or an empty string.</summary>
         public string Note { get; }
+
+        /// <summary>
+        /// The chosen files that were given their question by nothing but a number in their names
+        /// that stands neither at the start of the name nor behind the word "Question" or "Q"
+        /// ("Persona 5.txt" taken for Question 5), in name order. Such a number is as likely part of
+        /// a title. Not among them: a file of which another sentence of <see cref="Note"/> says by
+        /// which number it went, files whose names count from 0 (the remark says so), a file that
+        /// was read again where the list has it, and a file that was left out.
+        /// </summary>
+        public IReadOnlyList<string> TakenByNumber { get; }
+
+        /// <summary>
+        /// The last sentence of <see cref="Note"/>, which says of the files in
+        /// <see cref="TakenByNumber"/> that they were taken because of the numbers in their names; an
+        /// empty string when there are none.
+        /// </summary>
+        public string TakenByNumberNote { get; }
     }
 
     /// <summary>Helpers for importing a whole set of question files at once.</summary>
@@ -1327,7 +1381,9 @@ namespace Otaku_Millionaire_Hot_Seat.Game
         /// that are not usable question files makes it fit, as many of those as need be are left out
         /// (the earlier version of the game needed a separate topic file); otherwise the first in name
         /// order are used.
-        /// <see cref="ImportPlan.Note"/> says what was left out and why.
+        /// <see cref="ImportPlan.Note"/> says what was left out and why. It also says, always, which
+        /// files were taken for a question because of nothing but a number in their names that stands
+        /// neither at the start nor behind the word "Question" or "Q" (<see cref="ImportPlan.TakenByNumber"/>).
         /// </para>
         /// </summary>
         /// <param name="paths">The files the host chose.</param>
@@ -1804,7 +1860,40 @@ namespace Otaku_Millionaire_Hot_Seat.Game
                 }
             }
 
-            return new ImportPlan(slots, skipped, string.Join(" ", remarks), completeSet, countedFromZero, oneHigher);
+            // A number elsewhere in a name is as likely part of a title: "Persona 5" chosen alone is
+            // taken for Question 5. Where a file was given its question by nothing but such a number -
+            // one that the name neither begins with nor has behind the word "Question" or "Q" - the
+            // host is always told, in the last sentence of the remark. Not once more where a sentence
+            // above says by which number the file went, or that the names count from 0; and a file
+            // that was read again where the list has it, or was left out, got no question by its name.
+            List<int> byNumber = placedByNumber.Where(i =>
+                !reading.FromZero && !inPlace[i] && !lost.Contains(chosen[i]) && !reading.HasWord[i]
+                && !readElsewhere[i] && !couldAlsoBe[i].HasValue && !otherNumber[i].HasValue
+                && !(reading.SharedWord[i].HasValue && reading.SharedWord[i] != numbers[i])
+                && TakenByABareNumber(SafeFileName(chosen[i]), numbers[i].Value)).ToList();
+            string byNumberNote = byNumber.Count == 0 ? string.Empty
+                : list(byNumber)
+                  + (byNumber.Count == 1
+                      ? " was taken for Question " + numbers[byNumber[0]].Value + " because of the number in its name."
+                      : " were each taken for the question whose number is in its name.");
+            if (byNumberNote.Length > 0)
+            {
+                remarks.Add(byNumberNote);
+            }
+
+            return new ImportPlan(
+                slots, skipped, string.Join(" ", remarks), completeSet, countedFromZero, oneHigher,
+                byNumber.Select(i => chosen[i]).ToList(), byNumberNote);
+        }
+
+        /// <summary>
+        /// Whether the number of that question stands in a name, and the name does not begin with it:
+        /// "Persona 5" and "Anime Quiz 05" for Question 5, not "05 - Naruto" or "(5) Naruto".
+        /// </summary>
+        private static bool TakenByABareNumber(string name, int question)
+        {
+            return WrittenNumber(name, NumberPlace.InFront) != question
+                   && DigitRun.Matches(name ?? string.Empty).Cast<Match>().Any(d => ValueOf(d) == question);
         }
 
         /// <summary>Most questions of which a remark says one by one what became of the files that share a number.</summary>

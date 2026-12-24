@@ -189,8 +189,22 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private readonly object _logoLock = new object();
 
         private List<int>[] _shared = new List<int>[RowCount];
+
+        /// <summary>
+        /// For every row, the numbers of the other questions whose files - other files - hold the same
+        /// question (the same text and the same four choices), or null.
+        /// </summary>
+        private List<int>[] _sameText = new List<int>[RowCount];
+
+        /// <summary>The questions the rows were last compared for, and the groups of the same question found among them.</summary>
+        private readonly Question[] _sameJudged = new Question[RowCount];
+        private IList<IList<int>> _sameGroups;
+
+        /// <summary>The questions whose files were gone or could not be opened when the files were last read again.</summary>
+        private readonly List<int> _notReadAgain = new List<int>();
         private int _readyCount;
         private bool _anyShared;
+        private bool _anySameText;
         private PictureBox _logo;
         private Bitmap _logoArrived;
         private bool _logoCancelled;
@@ -974,11 +988,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// <summary>
         /// Reads the listed files once more, so that a file the host corrected after importing it is used as
         /// it is now. A file that cannot be found or opened any more (a memory stick that was taken out)
-        /// keeps what was imported. Returns the numbers of the questions whose files have become unusable.
+        /// keeps what was imported, and its question is noted in <see cref="NotReadAgain"/>. Returns the
+        /// numbers of the questions whose files have become unusable.
         /// </summary>
         internal IList<int> ReadFilesAgain()
         {
             var spoiled = new List<int>();
+            _notReadAgain.Clear();
             for (int i = 0; i < RowCount; i++)
             {
                 if (_files[i] == null || !_files[i].IsValid)
@@ -997,9 +1013,43 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                     _files[i] = fresh;
                     spoiled.Add(i + 1);
                 }
+                else
+                {
+                    _notReadAgain.Add(i + 1);
+                }
             }
 
             return spoiled;
+        }
+
+        /// <summary>
+        /// The numbers of the questions whose files were gone or could not be opened when
+        /// <see cref="ReadFilesAgain"/> last read the files: they are played as they were imported.
+        /// </summary>
+        internal IList<int> NotReadAgain
+        {
+            get { return _notReadAgain.ToArray(); }
+        }
+
+        /// <summary>
+        /// What the host is asked before the show starts, with the list as it stands and what
+        /// <see cref="ReadFilesAgain"/> last found: which files could not be read again and which
+        /// questions are the same question. Null when there is nothing to ask about.
+        /// </summary>
+        internal string StartQuestion()
+        {
+            var questions = new Question[RowCount];
+            var paths = new string[RowCount];
+            for (int i = 0; i < RowCount; i++)
+            {
+                if (_files[i] != null && _files[i].IsValid)
+                {
+                    questions[i] = _files[i].Question;
+                    paths[i] = PathKey(_files[i].SourcePath);
+                }
+            }
+
+            return HostNotices.StartQuestion(_notReadAgain, HostNotices.SameQuestions(questions, paths));
         }
 
         /// <summary>
@@ -1018,7 +1068,11 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// </summary>
         internal Func<bool, string, string[]> FilePicker { get; set; }
 
-        /// <summary>Stands in for the "Clear All" question when set. Null shows the real message box.</summary>
+        /// <summary>
+        /// Stands in for the questions of this page when set: "Clear All", and the one that is asked
+        /// before the show starts when files could not be read again or two rows hold the same
+        /// question. Null shows the real message box.
+        /// </summary>
         internal Func<string, bool> Confirm { get; set; }
 
         /// <summary>Number of the selected question (1 to 15), or 0 when no row is selected.</summary>
@@ -1492,11 +1546,55 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             // must not still read the old way when the host comes back to this page.
             RefreshView();
 
+            // A file that is gone is played as it was imported, and the same question twice does not
+            // stop a show either - but the host is asked first, once, about all of it.
+            string question = StartQuestion();
+            if (question != null && !StartConfirmed(question))
+            {
+                return;
+            }
+
             EventHandler handler = StartRequested;
             if (handler != null)
             {
                 handler(this, EventArgs.Empty);
             }
+        }
+
+        /// <summary>
+        /// Asks the question of <see cref="StartQuestion"/>; true when the show is to start. Files can be
+        /// handed to this window while the question waits (a second start of the program does that):
+        /// the "Yes" was not said of them, so the show is not started then and the page says why.
+        /// </summary>
+        private bool StartConfirmed(string question)
+        {
+            var meanwhile = new List<ImportReport>();
+            _reports = meanwhile;
+            bool yes;
+            try
+            {
+                yes = Ask(question, "Start The Show");
+            }
+            finally
+            {
+                _reports = null;
+            }
+
+            if (meanwhile.Count > 0)
+            {
+                SayTogether(meanwhile);
+                _importSummary = "The show was not started: question files arrived while the question was open. "
+                                 + "Check the list, then click Start The Show again. " + _importSummary;
+                RefreshView();
+                return false;
+            }
+
+            if (!yes)
+            {
+                RefreshView();
+            }
+
+            return yes && IsReady;
         }
 
         private void SelectRow(int index)
@@ -1635,13 +1733,20 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         private bool Ask(string question)
         {
+            return Ask(question, "Clear All");
+        }
+
+        /// <param name="question">The question, to be answered with Yes or No; "No" is the button under Enter and Space.</param>
+        /// <param name="title">The title of the message box.</param>
+        private bool Ask(string question, string title)
+        {
             Func<string, bool> confirm = Confirm;
             bool yes = confirm != null
                 ? confirm(question)
                 : MessageBox.Show(
                       FindForm(),
                       question,
-                      "Clear All",
+                      title,
                       MessageBoxButtons.YesNo,
                       MessageBoxIcon.Question,
                       MessageBoxDefaultButton.Button2) == DialogResult.Yes;
@@ -1954,15 +2059,18 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private void TakeStock()
         {
             _shared = FindSharedFiles();
+            _sameText = FindSameQuestions();
             _problemRows.Clear();
             _checkRows.Clear();
             _missing.Clear();
             _readyCount = 0;
             _anyShared = false;
+            _anySameText = false;
             for (int i = 0; i < RowCount; i++)
             {
                 QuestionFileResult file = _files[i];
                 _anyShared |= _shared[i] != null;
+                _anySameText |= _sameText[i] != null;
                 if (file == null)
                 {
                     _missing.Add(i + 1);
@@ -2004,7 +2112,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             else
             {
                 topic = TopicOf(file);
-                bool check = WarningsOf(file).Count > 0 || _shared[index] != null;
+                bool check = WarningsOf(file).Count > 0 || _shared[index] != null || _sameText[index] != null;
                 status = check ? "Ready - check" : "Ready";
                 swatch = check ? Palette.Of(ClockColor.Yellow) : Palette.Of(AnswerMark.Correct);
             }
@@ -2300,40 +2408,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// <summary>"Question 4", "Questions 4 and 9", "Questions 4, 9 and 12 to 15".</summary>
         private static string QuestionList(IList<int> numbers)
         {
-            if (numbers == null || numbers.Count == 0)
-            {
-                return string.Empty;
-            }
-
-            var parts = new List<string>();
-            int i = 0;
-            while (i < numbers.Count)
-            {
-                int j = i;
-                while (j + 1 < numbers.Count && numbers[j + 1] == numbers[j] + 1)
-                {
-                    j++;
-                }
-
-                if (j - i >= 2)
-                {
-                    parts.Add(numbers[i] + " to " + numbers[j]);
-                }
-                else
-                {
-                    for (int k = i; k <= j; k++)
-                    {
-                        parts.Add(numbers[k].ToString());
-                    }
-                }
-
-                i = j + 1;
-            }
-
-            string joined = parts.Count == 1
-                ? parts[0]
-                : string.Join(", ", parts.GetRange(0, parts.Count - 1)) + " and " + parts[parts.Count - 1];
-            return (numbers.Count == 1 ? "Question " : "Questions ") + joined;
+            return HostNotices.QuestionList(numbers);
         }
 
         /// <summary>The line beside "Start The Show": how many files are ready and which are still needed.</summary>
@@ -2359,7 +2434,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// <summary>
         /// What the last import did - how many files, then what it did with files it moved or left
         /// out, then which files were replaced - and a warning when one file is used for two
-        /// questions. The most telling comes first: the label shows the beginning, with three dots
+        /// questions or two files hold the same question. The most telling comes first: the label shows the beginning, with three dots
         /// (and the whole text when the pointer rests on it), where its room is too short.
         /// </summary>
         private string Remarks()
@@ -2413,6 +2488,25 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 text.Append(". Each question needs a file of its own.");
             }
 
+            // The same question in two files: the audience would be asked it twice.
+            // (Not said of rows that hold one and the same file: the warning above is about those.)
+            foreach (IList<int> all in _sameGroups ?? new List<IList<int>>())
+            {
+                if (!all.Any(number => _sameText[number - 1] != null))
+                {
+                    continue;
+                }
+
+                if (text.Length > 0)
+                {
+                    text.Append("\r\n");
+                }
+
+                text.Append("Warning: ").Append(QuestionList(all)).Append(" are the same question, in different files (")
+                    .Append(string.Join(", ", all.Select(number => QuestionImport.ShownName(_files[number - 1].SourcePath)).Distinct(StringComparer.Ordinal)))
+                    .Append(").");
+            }
+
             return text.ToString();
         }
 
@@ -2430,11 +2524,12 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             List<int> others = _shared[index];
+            List<int> same = _sameText[index];
             if (!file.IsValid)
             {
                 text.Append("this file cannot be used.");
             }
-            else if (WarningsOf(file).Count > 0 || others != null)
+            else if (WarningsOf(file).Count > 0 || others != null || same != null)
             {
                 text.Append("ready, but please check.");
             }
@@ -2455,6 +2550,12 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             if (others != null)
             {
                 findings.Add("The same file is also used for " + QuestionList(others) + ".");
+            }
+
+            if (same != null)
+            {
+                findings.Add("This is the same question as " + QuestionList(same)
+                             + ": the same question text and the same four choices, in another file.");
             }
 
             if (findings.Count > 0)
@@ -2607,7 +2708,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 text.Append(rest == 1 ? " is marked \"Ready - check\": click it to see why." : " are marked \"Ready - check\": click one to see why.");
             }
 
-            if (_readyCount == RowCount && _checkRows.Count == 0 && !_anyShared)
+            if (_readyCount == RowCount && _checkRows.Count == 0 && !_anyShared && !_anySameText)
             {
                 text.Append(" Type the players' names if you like, then click Start The Show.");
             }
@@ -2929,6 +3030,46 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             return shared;
+        }
+
+        /// <summary>
+        /// For every row, the numbers of the other questions that hold the same question in another
+        /// file, or null. (The same file in two rows is found by <see cref="FindSharedFiles"/>.) The
+        /// texts are compared again only when a row has got another question since the last time.
+        /// </summary>
+        private List<int>[] FindSameQuestions()
+        {
+            var questions = new Question[RowCount];
+            bool known = _sameGroups != null;
+            for (int i = 0; i < RowCount; i++)
+            {
+                questions[i] = _files[i] != null && _files[i].IsValid ? _files[i].Question : null;
+                known &= ReferenceEquals(questions[i], _sameJudged[i]);
+            }
+
+            if (!known)
+            {
+                _sameGroups = HostNotices.SameQuestions(questions, null);
+                Array.Copy(questions, _sameJudged, RowCount);
+            }
+
+            var same = new List<int>[RowCount];
+            foreach (IList<int> group in _sameGroups)
+            {
+                foreach (int number in group)
+                {
+                    int row = number - 1;
+                    List<int> others = group
+                        .Where(other => other != number && (_shared[row] == null || !_shared[row].Contains(other)))
+                        .ToList();
+                    if (others.Count > 0)
+                    {
+                        same[row] = others;
+                    }
+                }
+            }
+
+            return same;
         }
 
         private static string PathKey(string path)

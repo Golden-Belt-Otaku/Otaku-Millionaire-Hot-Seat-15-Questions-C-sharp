@@ -9,6 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Otaku_Millionaire_Hot_Seat.Audio;
 using Otaku_Millionaire_Hot_Seat.Game;
+using Otaku_Millionaire_Hot_Seat.Show;
 using Otaku_Millionaire_Hot_Seat.UI;
 
 namespace Otaku_Millionaire_Hot_Seat
@@ -18,8 +19,14 @@ namespace Otaku_Millionaire_Hot_Seat
         private const string ProductName = "Otaku Millionaire Hot Seat";
         private const string SingleInstanceName = "Local\\GoldenBeltOtaku.OtakuMillionaireHotSeat.Running";
         private const long LargestLogFile = 512 * 1024;
+        private const string LogName = "Problems.log";
+        private const string OldLogName = "Problems.old.log";
+
+        /// <summary>No more kinds of problem than this are remembered as written to the log.</summary>
+        private const int MostLoggedProblems = 1000;
 
         private static readonly HashSet<string> ReportedProblems = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly HashSet<string> LoggedProblems = new HashSet<string>(StringComparer.Ordinal);
         private static bool _showingProblem;
 
         /// <summary>
@@ -28,7 +35,8 @@ namespace Otaku_Millionaire_Hot_Seat
         /// page, so the fifteen files can be dropped onto the program's icon.</para>
         /// <para>Starting the program with "--soundcheck &lt;report file&gt;" (or "/soundcheck") writes a report
         /// on the built-in sounds instead of opening the game. The exit code is 0 when every sound is there,
-        /// 1 when sounds are missing and 2 when no report could be written.</para>
+        /// 1 when sounds are missing or a file in the Sounds folder cannot be used, and 2 when no report
+        /// could be written.</para>
         /// </summary>
         [STAThread]
         private static int Main(string[] args)
@@ -131,15 +139,26 @@ namespace Otaku_Millionaire_Hot_Seat
                 // A fault in measuring or drawing a text does not stop the text: it goes to the log only.
                 GlyphRuns.ProblemFound = WriteToLog;
 
+                // Nor does a sound that is missing or cannot be played, or a show that cannot be written
+                // down, stop the show: these go to the log as well.
+                AudioPlayer.ProblemFound = WriteToLog;
+                ShowStore.ProblemFound = WriteToLog;
+
                 var audio = new AudioPlayer();
                 try
                 {
                     var host = new HostForm(audio);
+                    host.KeepShowsIn(DataFolder);
                     string[] files = QuestionFilesFrom(args);
                     if (files.Length > 0)
                     {
                         host.ImportAtStart(files);
                     }
+
+                    // A show that was cut short by a crash or a power cut can be carried on. It is
+                    // offered as well when question files were handed over: a host who always starts
+                    // the program that way must not lose the show without having been asked.
+                    host.OfferInterruptedShowAtStart();
 
                     Application.Run(host);
                 }
@@ -368,15 +387,13 @@ namespace Otaku_Millionaire_Hot_Seat
 
         /// <summary>
         /// Writes the problem to the log and tells the host about it once. The same problem can come back
-        /// thirty times a second (every screen update), so it is shown only the first time, and never while
-        /// another message is already open.
+        /// thirty times a second (every screen update), so it is written to the log only the first time
+        /// in a run, shown only the first time, and never shown while another message is already open.
         /// </summary>
         private static void Report(Exception problem)
         {
             WriteToLog(problem);
-            string signature = problem == null
-                ? "unknown"
-                : problem.GetType().FullName + "|" + problem.Message + "|" + FirstLine(problem.StackTrace);
+            string signature = SignatureOf(problem);
             if (_showingProblem || !ReportedProblems.Add(signature))
             {
                 return;
@@ -416,39 +433,96 @@ namespace Otaku_Millionaire_Hot_Seat
             }
         }
 
-        private static string LogPath
+        /// <summary>The folder the program keeps its own files in: the log, the show in progress, the results.</summary>
+        private static string DataFolder
         {
             get
             {
-                string folder = Path.Combine(
+                return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     ProductName);
-                return Path.Combine(folder, "Problems.log");
             }
         }
 
+        private static string LogPath
+        {
+            get { return Path.Combine(DataFolder, LogName); }
+        }
+
+        /// <summary>
+        /// What makes two problems the same problem: the kind, the message and the place it came from.
+        /// </summary>
+        internal static string SignatureOf(Exception problem)
+        {
+            return problem == null
+                ? "unknown"
+                : problem.GetType().FullName + "|" + problem.Message + "|" + FirstLine(problem.StackTrace);
+        }
+
+        /// <summary>
+        /// Writes the problem to the log, the first time it comes in this run: the same problem can come
+        /// back thirty times a second, and would fill the log with copies of itself.
+        /// </summary>
         private static void WriteToLog(Exception problem)
         {
             try
             {
-                string path = LogPath;
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var existing = new FileInfo(path);
-                if (existing.Exists && existing.Length > LargestLogFile)
+                // A problem may come from another thread than the one that draws the screens.
+                lock (LoggedProblems)
                 {
-                    existing.Delete();
-                }
+                    string signature = SignatureOf(problem);
+                    if (LoggedProblems.Contains(signature))
+                    {
+                        return;
+                    }
 
-                File.AppendAllText(
-                    path,
-                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  version " + Application.ProductVersion
-                    + Environment.NewLine + (problem == null ? "Unknown error." : problem.ToString())
-                    + Environment.NewLine + Environment.NewLine,
-                    new UTF8Encoding(false));
+                    string path = LogPath;
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    MakeRoomInLog(path, LargestLogFile);
+                    File.AppendAllText(
+                        path,
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  version " + Application.ProductVersion
+                        + Environment.NewLine + (problem == null ? "Unknown error." : problem.ToString())
+                        + Environment.NewLine + Environment.NewLine,
+                        new UTF8Encoding(false));
+
+                    // Remembered only once it is in the log, so that a problem that could not be written
+                    // is tried again the next time it comes. Past the largest number nothing more is
+                    // remembered: such a problem is written each time, and the size limit keeps the log small.
+                    if (LoggedProblems.Count < MostLoggedProblems)
+                    {
+                        LoggedProblems.Add(signature);
+                    }
+                }
             }
             catch (Exception)
             {
                 // No log is better than a second failure.
+            }
+        }
+
+        /// <summary>
+        /// When the log has grown past <paramref name="largest"/> bytes it is kept under the name
+        /// "Problems.old.log" in the same folder (in place of an older one with that name), and a new log
+        /// is started. A log that cannot be renamed is deleted instead, as the size limit comes first.
+        /// </summary>
+        internal static void MakeRoomInLog(string path, long largest)
+        {
+            var existing = new FileInfo(path);
+            if (!existing.Exists || existing.Length <= largest)
+            {
+                return;
+            }
+
+            try
+            {
+                string old = Path.Combine(Path.GetDirectoryName(path), OldLogName);
+                File.Delete(old);
+                File.Move(path, old);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                File.Delete(path);
             }
         }
 

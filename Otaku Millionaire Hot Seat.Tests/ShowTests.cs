@@ -62,6 +62,13 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Show = new ShowController(Harness.MakeQuestions(), null, Audio, () => Now, count => NextRandom % count);
         }
 
+        /// <summary>A studio whose show is resumed from a saved one, at the given time.</summary>
+        public Studio(SavedShow saved, TimeSpan now)
+        {
+            Now = now;
+            Show = ShowController.Resume(saved, Audio, () => Now, count => NextRandom % count);
+        }
+
         public GameEngine Engine
         {
             get { return Show.Engine; }
@@ -1447,6 +1454,1280 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             d.Click("Reveal First Answer");
             d.Click("Restart Clock");
             Check.Equal("The clock is running. Click the answer Player 1 gives as final.", d.Show.Host.Hint, "the second answer of a Double Dip");
+        }
+
+        // ================================================================== Undo Last Step
+
+        /// <summary>Everything a view shows, as one text, so that two views can be compared.</summary>
+        private static string Dump(object value)
+        {
+            var text = new System.Text.StringBuilder();
+            Dump(value, text);
+            return text.ToString();
+        }
+
+        private static void Dump(object value, System.Text.StringBuilder text)
+        {
+            if (value == null)
+            {
+                text.Append("null");
+            }
+            else if (value is string || value.GetType().IsPrimitive || value.GetType().IsEnum)
+            {
+                text.Append(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else if (value is System.Collections.IEnumerable)
+            {
+                text.Append('[');
+                foreach (object item in (System.Collections.IEnumerable)value)
+                {
+                    Dump(item, text);
+                    text.Append(';');
+                }
+
+                text.Append(']');
+            }
+            else
+            {
+                text.Append('{');
+                foreach (System.Reflection.FieldInfo field in value.GetType().GetFields().OrderBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    text.Append(field.Name).Append('=');
+                    Dump(field.GetValue(value), text);
+                    text.Append(' ');
+                }
+
+                text.Append('}');
+            }
+        }
+
+        /// <summary>Both screens and the game, as one text.</summary>
+        private static string Screens(ShowController show)
+        {
+            HostView host = show.Host;
+            string hint = host.Hint;
+            foreach (string note in new[] { ShowController.UndoneNote, ShowController.ResumedNote })
+            {
+                if (hint.StartsWith(note, StringComparison.Ordinal))
+                {
+                    hint = hint.Substring(note.Length);
+                }
+            }
+
+            string hostText = Dump(host).Replace("Hint=" + host.Hint + " ", "Hint=" + hint + " ");
+            return hostText + "\n" + Dump(show.Player) + "\n" + show.Engine.Capture().ToText();
+        }
+
+        [Test]
+        public static void UndoingTheRevealOfAWrongAnswerBringsThePlayerBackIn()
+        {
+            Studio s = AtQuestion(1);
+            s.Show.ChooseAnswer(s.Wrong);
+            Check.False(s.Show.CanUndo, "locking an answer in is not a step to undo: another choice can be clicked");
+            string before = Screens(s.Show);
+            string topPrize = s.Show.Host.TopPrize;
+
+            s.Click("Reveal Answer");
+            Check.Equal(5, s.Engine.PlayersRemaining, "Player 1 is out");
+            Check.False(topPrize == s.Show.Host.TopPrize, "the top prize has dropped");
+            Check.Equal(1, s.Show.History.Count, "the answer is on the record");
+            Check.True(s.Show.CanUndo, "the reveal can be undone");
+            Check.Equal("the answer to Question 1 was revealed", s.Show.UndoDescription, "what is undone");
+
+            Check.True(s.Show.Undo(), "undone");
+            Check.Equal("(stop)", s.Audio.Last, "the sting of the wrong answer is stopped and nothing is played");
+            Check.Equal(before, Screens(s.Show), "both screens and the game are as before the reveal");
+            Check.Equal(6, s.Engine.PlayersRemaining, "Player 1 is back in");
+            Check.Equal(topPrize, s.Show.Host.TopPrize, "the top prize is back");
+            Check.Equal("Player 1", s.Show.Host.HotSeat, "in the Hot Seat");
+            Check.Equal(string.Empty, s.Show.Host.Out, "nobody is out");
+            Check.Equal(0, s.Show.History.Count, "the undone step is off the record");
+            Check.Equal(ShowController.UndoneNote + "Shows the players the correct answer.", s.Show.Host.Hint, "the bar says so");
+            Check.False(s.Show.CanUndo, "one step can be taken back, not two");
+            Check.False(s.Show.Undo(), "a second undo does nothing");
+
+            // The show goes on from there as if the reveal had never happened.
+            s.Show.ChooseAnswer(s.Right);
+            Check.Equal("Shows the players the correct answer.", s.Show.Host.Hint, "the note is gone after the next step");
+            s.Click("Reveal Answer");
+            Check.Equal(QuestionOutcome.Correct, s.Engine.Outcome, "this time the answer is right");
+            Check.Equal(6, s.Engine.PlayersRemaining, "everybody is still in");
+        }
+
+        [Test]
+        public static void UndoGoesBackToTheLastRevealHoweverFarTheShowHasMovedOn()
+        {
+            Studio s = AtQuestion(2);
+            s.Show.ChooseAnswer(s.Wrong);
+            string before = Screens(s.Show);
+            s.Click("Reveal Answer");
+            s.Click("Next Player In");
+            s.Click("Next Question");
+            s.Click("Show Question");
+            Check.Equal(3, s.Engine.QuestionNumber, "question 3 is open");
+            Check.Equal("Player 2", s.Show.Host.HotSeat, "with Player 2");
+
+            Check.True(s.Show.Undo(), "undone");
+            Check.Equal(before, Screens(s.Show), "back on Question 2 with the answer locked in");
+            Check.Equal("Reveal Answer", s.Show.Host.StepCaption, "the main button");
+        }
+
+        [Test]
+        public static void UndoingALifelineGivesItBackWithTheClockStopped()
+        {
+            Studio s = AtQuestion(6);
+            s.Wait(7);
+            Check.Equal("23.0", s.Show.Host.Clock, "the clock before the lifeline");
+            int recorded = s.Show.History.Count;
+            s.Show.UseLifeline(Lifeline.AskAFriend);
+            Check.Equal(recorded + 1, s.Show.History.Count, "the lifeline is on the record");
+            Check.True(s.Engine.IsTeamLifelineUsed(Lifeline.AskAFriend), "Ask a Friend is spent");
+            Check.Equal("Ask a Friend was used on Question 6", s.Show.UndoDescription, "what is undone");
+            s.Wait(20);
+
+            Check.True(s.Show.Undo(), "undone");
+            Check.False(s.Engine.IsTeamLifelineUsed(Lifeline.AskAFriend), "Ask a Friend is back");
+            Check.True(s.HostLifeline(Lifeline.AskAFriend).Enabled, "and can be clicked");
+            Check.True(s.Show.Player.AskAFriendIcon, "the players see it again");
+            Check.Equal(recorded, s.Show.History.Count, "it is off the record");
+            Check.Equal("23.0", s.Show.Host.Clock, "the clock shows the time of that moment");
+            s.Wait(5);
+            Check.Equal("23.0", s.Show.Player.Clock, "and stands still");
+            Check.Equal("Restart Clock", s.Show.Host.StepCaption, "the main button restarts it");
+            Check.Equal(
+                ShowController.UndoneNote
+                + "The clock is stopped at 23.0. Click the answer or the lifeline Player 1 asked for, or restart the clock at 30 seconds.",
+                s.Show.Host.Hint,
+                "the hint");
+
+            s.Click("Restart Clock");
+            Check.Equal("30.0", s.Show.Host.Clock, "the next 15 second mark, as after a lifeline");
+            Check.Equal(Cues.ClockMusic(6, false, 30), s.Audio.Last, "with the music of that mark");
+            s.Wait(1);
+            Check.Equal("29.0", s.Show.Host.Clock, "it runs");
+            Check.True(s.Engine.Clock.IsRunning, "the clock is running");
+
+            // The lifeline the player really asked for can be clicked without restarting the clock.
+            Studio t = AtQuestion(6);
+            t.Wait(20);
+            t.Show.UseLifeline(Lifeline.AskAFriend);
+            t.Show.Undo();
+            t.Show.UseLifeline(Lifeline.DoubleDip);
+            Check.Equal(QuestionStage.DoubleDipFirstGuess, t.Engine.Stage, "Double Dip in place of Ask a Friend");
+            Check.False(t.Engine.IsTeamLifelineUsed(Lifeline.AskAFriend), "Ask a Friend is still in hand");
+            Check.Equal(1, t.Show.History.Count(e => e.Kind == ShowEventKind.Lifeline), "one lifeline on the record");
+            Check.Equal((int)Lifeline.DoubleDip, t.Show.History.Last().Value, "Double Dip");
+
+            // So can the answer.
+            Studio u = AtQuestion(3);
+            u.Wait(4);
+            u.Show.UseLifeline(Lifeline.Pass);
+            Check.Equal("Player 2", u.Show.Host.HotSeat, "passed to Player 2");
+            u.Show.Undo();
+            Check.Equal("Player 1", u.Show.Host.HotSeat, "Player 1 is back in the Hot Seat");
+            Check.True(u.Engine.Contestants[0].HasPass, "with the Pass");
+            Check.Equal("11.0", u.Show.Host.Clock, "the clock of that moment");
+            u.Show.ChooseAnswer(u.Right);
+            Check.Equal(QuestionStage.AnswerLocked, u.Engine.Stage, "the answer is locked in");
+
+            // On Questions 1 to 5 the clock restarts at the full 15 seconds and the looping music comes back.
+            Studio v = AtQuestion(3);
+            v.Wait(4);
+            v.Show.UseLifeline(Lifeline.Pass);
+            v.Show.Undo();
+            v.Click("Restart Clock");
+            Check.Equal("15.0", v.Show.Host.Clock, "15 seconds");
+            Check.Equal(SoundNames.Level1QuestionMusic + " (loop)", v.Audio.Last, "the Level 1 music");
+
+            // A clock that waits with no time left is a clock that has run out.
+            Studio w = AtQuestion(6);
+            w.Now += TimeSpan.FromSeconds(31);
+            w.Show.UseLifeline(Lifeline.AskAFriend);
+            Check.Equal(QuestionStage.AskAFriendPaused, w.Engine.Stage, "asked for in time, clicked late");
+            w.Show.Undo();
+            w.Show.Tick();
+            Check.Equal(QuestionStage.TimeUpPassRequired, w.Engine.Stage, "time is up again");
+        }
+
+        [Test]
+        public static void TrustTheComputerUndoneAndUsedAgainLocksInTheSameAnswer()
+        {
+            Studio s = AtQuestion(6);
+            s.NextRandom = 2;
+            s.Show.UseLifeline(Lifeline.TrustTheComputer);
+            Check.Equal(AnswerChoice.C, s.Engine.SelectedAnswer.Value, "the computer chose C");
+            Check.True(s.Show.Undo(), "undone");
+            Check.False(s.Engine.IsTeamLifelineUsed(Lifeline.TrustTheComputer), "the lifeline is back");
+            Check.False(s.Engine.SelectedAnswer.HasValue, "no answer is locked in");
+
+            s.NextRandom = 0;
+            s.Show.UseLifeline(Lifeline.TrustTheComputer);
+            Check.Equal(AnswerChoice.C, s.Engine.SelectedAnswer.Value, "the computer's answer for this question stays C");
+
+            // Undone for good, the lifeline chooses afresh on a later question.
+            s.Show.Undo();
+            s.Show.ChooseAnswer(s.Right);
+            s.RevealLocked();
+            s.ToNextQuestion();
+            s.Open();
+            s.NextRandom = 1;
+            s.Show.UseLifeline(Lifeline.TrustTheComputer);
+            Check.Equal(AnswerChoice.B, s.Engine.SelectedAnswer.Value, "a new choice on Question 7");
+        }
+
+        [Test]
+        public static void UndoIsOfferedOnlyWhileThereIsAStepToTakeBack()
+        {
+            var s = new Studio();
+            Check.False(s.Show.CanUndo, "not before the show");
+            Check.Equal(string.Empty, s.Show.UndoDescription, "nothing to describe");
+            Check.False(s.Show.Undo(), "and Undo does nothing");
+            s.ToFirstQuestion();
+            Check.False(s.Show.CanUndo, "not before the first lifeline or reveal");
+            s.Open();
+            Check.False(s.Show.CanUndo, "not while the first question is played");
+
+            // A game in which every player goes out: the winnings page offers no undo.
+            s.Show.ChooseAnswer(s.Wrong);
+            s.RevealLocked();
+            while (true)
+            {
+                Check.True(s.Show.CanUndo, "after a reveal");
+                s.ToNextQuestion();
+                if (s.Show.Phase == ShowPhase.Winnings)
+                {
+                    break;
+                }
+
+                s.Play(false);
+            }
+
+            Check.False(s.Show.CanUndo, "not on the Winnings page");
+            Check.False(s.Show.Undo(), "Undo does nothing there");
+            Check.Equal(ShowPhase.Winnings, s.Show.Phase, "the winnings stay");
+        }
+
+        [Test]
+        public static void UndoTakesBackTheSecondChanceAndTheFirstDoubleDipAnswer()
+        {
+            Studio s = AtLevelFour();
+            Check.True(s.Show.CanTakeSecondChance, "the Second Chance is offered");
+            string before = Screens(s.Show);
+            s.Show.TakeSecondChance();
+            Check.True(s.Engine.SecondChanceTaken, "taken");
+            Check.Equal("the Second Chance was taken", s.Show.UndoDescription, "what is undone");
+            Check.True(s.Show.Undo(), "undone");
+            Check.False(s.Engine.SecondChanceTaken, "not taken");
+            Check.True(s.Show.CanTakeSecondChance, "and offered again");
+            Check.Equal(before, Screens(s.Show), "both screens as before");
+
+            Studio d = AtQuestion(7);
+            d.Show.UseLifeline(Lifeline.DoubleDip);
+            d.Show.ChooseAnswer(d.Wrong);
+            string locked = Screens(d.Show);
+            d.Click("Reveal First Answer");
+            Check.Equal(QuestionStage.DoubleDipSecondChance, d.Engine.Stage, "the first answer was wrong");
+            Check.Equal("the first Double Dip answer to Question 7 was revealed", d.Show.UndoDescription, "what is undone");
+            d.Show.Undo();
+            Check.Equal(locked, Screens(d.Show), "the first answer is locked in again, not yet revealed");
+            Check.True(d.Engine.IsTeamLifelineUsed(Lifeline.DoubleDip), "Double Dip itself stays used");
+        }
+
+        /// <summary>A show on the Level 4 money tree page with the Second Chance on offer.</summary>
+        private static Studio AtLevelFour()
+        {
+            var s = new Studio();
+            s.ToFirstQuestion();
+            for (int i = 1; i < GameEngine.QuestionCount - 1; i++)
+            {
+                s.PlayAndMoveOn(true);
+            }
+
+            s.Play(true);
+            s.ClickUntil(() => s.Show.CanTakeSecondChance, "the Second Chance offer");
+            return s;
+        }
+
+        // ================================================================== the record of results
+
+        [Test]
+        public static void TheResultsRecordTellsWhoDidWhatWithoutQuestionsOrAnswers()
+        {
+            var s = new Studio();
+            Check.Equal(string.Empty, s.Show.ResultsRecord(DateTime.Now), "no record before the winnings");
+            s.ToFirstQuestion();
+            s.PlayAndMoveOn(true);                                  // 1: Player 1 right
+            s.Open();                                               // 2: Player 1 passes, Player 2 wrong
+            s.Show.UseLifeline(Lifeline.Pass);
+            s.Click("Restart Clock");
+            s.Show.ChooseAnswer(s.Wrong);
+            s.RevealLocked();
+            s.ToNextQuestion();
+            s.Open();                                               // 3: Player 3 runs out of time (the Pass is used first)
+            s.Wait(16);
+            s.Click("Use Pass");
+            s.Click("Restart Clock");
+            s.Wait(16);
+            s.Click("Reveal Answer");
+            s.ToNextQuestion();
+            s.PlayAndMoveOn(true);                                  // 4
+            s.PlayAndMoveOn(true);                                  // 5
+            s.Open();                                               // 6: Ask a Friend, undone, then Double Dip
+            s.Show.UseLifeline(Lifeline.AskAFriend);
+            s.Show.Undo();
+            s.Show.UseLifeline(Lifeline.DoubleDip);
+            s.Show.ChooseAnswer(s.Wrong);
+            s.Click("Reveal First Answer");
+            s.Click("Restart Clock");
+            s.Show.ChooseAnswer(s.Right);
+            s.RevealLocked();
+            s.ToNextQuestion();
+            while (s.Engine.QuestionNumber < GameEngine.QuestionCount)
+            {
+                s.PlayAndMoveOn(true);
+            }
+
+            s.Play(true);
+            s.ToNextQuestion();
+            Check.Equal(ShowPhase.Winnings, s.Show.Phase, "the winnings");
+
+            string record = s.Show.ResultsRecord(new DateTime(2026, 3, 4, 19, 5, 0));
+            string[] lines = record.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Check.Equal("Show ended: 2026-03-04 19:05", lines[0], "the date and time");
+            Check.Equal("Players: Player 1, Player 2, Player 3, Player 4, Player 5, Player 6", lines[1], "the names");
+            Check.Equal("Question 1: Player 1 answered correctly.", lines[2], "question 1");
+            Check.Equal(
+                "Question 2: Player 1 passed the question to Player 2. Player 2 answered wrong and is out.",
+                lines[3],
+                "question 2");
+            Check.Equal(
+                "Question 3: Player 3 passed the question to Player 4. Player 4 ran out of time and is out.",
+                lines[4],
+                "question 3");
+            Check.Contains("Question 6: ", lines[7], "question 6");
+            Check.Contains(" used Double Dip. ", lines[7], "the lifeline that was used");
+            Check.False(record.Contains("Ask a Friend"), "the lifeline that was undone is not on the record");
+            Check.Equal(GameEngine.QuestionCount + 6, lines.Length, "two lines on top, fifteen questions, four lines below");
+            Check.Equal("Second Chance: " + (s.Engine.SecondChanceTaken ? "taken." : "offered and not taken."), lines[17], "the Second Chance");
+            Check.Equal("Result: " + s.Show.Host.Result, lines[18], "the result as the Winnings page words it");
+            Check.Equal("Prize: " + MoneyTree.Format(s.Engine.Result.Prize), lines[19], "the prize the game worked out");
+            Check.Equal("Winner: " + s.Engine.Result.Player.Name, lines[20], "the winner");
+
+            foreach (Question question in s.Engine.Questions)
+            {
+                Check.False(record.Contains(question.Lines[0]), "no question text");
+                Check.False(record.Contains(question.Topic + " "), "no topic");
+                foreach (string choice in question.Choices)
+                {
+                    Check.False(record.Contains(choice), "no choice");
+                }
+            }
+
+            // A game that nobody wins.
+            var n = new Studio();
+            n.ToFirstQuestion();
+            while (n.Show.Phase != ShowPhase.Winnings)
+            {
+                n.PlayAndMoveOn(false);
+            }
+
+            string none = n.Show.ResultsRecord(DateTime.Now);
+            Check.Contains("Second Chance: Question 15 was not reached.", none, "no Second Chance");
+            Check.Contains("Prize: " + MoneyTree.Format(0), none, "no prize");
+            Check.Contains("Winner: nobody", none, "no winner");
+            Check.Contains("Question 6: Player 6 answered wrong and is out.", none, "the last player out");
+        }
+
+        // ================================================================== the show in progress
+
+        /// <summary>A show and the clock it shares with the shows that are resumed from it.</summary>
+        private sealed class Pair
+        {
+            public TimeSpan Now;
+            public ShowController First;
+        }
+
+        /// <summary>
+        /// One thing a host could do next, chosen from what the first show offers, done to every show
+        /// that is given. Returns false when the game is over.
+        /// </summary>
+        private static bool RandomStep(Random random, Pair pair, params ShowController[] shows)
+        {
+            ShowController lead = shows[0];
+            if (lead.Phase == ShowPhase.Winnings)
+            {
+                return false;
+            }
+
+            HostView host = lead.Host;
+            var actions = new List<Action<ShowController>>();
+            if (host.NeedsAudienceVotes || (host.PollCanBeCorrected && random.Next(6) == 0))
+            {
+                int a = random.Next(30), b = random.Next(30), c = random.Next(30), d = random.Next(30);
+                actions.Add(show => show.SubmitAudienceVotes(a, b, c, d));
+            }
+            else if (host.StepEnabled)
+            {
+                actions.Add(show => show.Advance());
+                actions.Add(show => show.Advance());
+            }
+
+            if (lead.CanTakeSecondChance && random.Next(2) == 0)
+            {
+                actions.Add(show => show.TakeSecondChance());
+            }
+
+            if (host.Phase == ShowPhase.Question)
+            {
+                HostChoiceView[] choices = host.Choices;
+                for (int i = 0; i < choices.Length; i++)
+                {
+                    if (choices[i].Enabled)
+                    {
+                        // Right more often than not, so that games get far.
+                        var choice = (AnswerChoice)i;
+                        bool right = choice == lead.Engine.CurrentQuestion.Correct;
+                        for (int weight = right ? 5 : 1; weight > 0; weight--)
+                        {
+                            actions.Add(show => show.ChooseAnswer(choice));
+                        }
+                    }
+                }
+
+                foreach (HostLifelineView lifeline in host.Lifelines)
+                {
+                    if (lifeline.Visible && lifeline.Enabled)
+                    {
+                        Lifeline which = lifeline.Lifeline;
+                        actions.Add(show => show.UseLifeline(which));
+                    }
+                }
+            }
+
+            double seconds = random.Next(4) == 0 ? 20 : 1.5;
+            if (actions.Count == 0 || random.Next(5) == 0)
+            {
+                pair.Now += TimeSpan.FromSeconds(seconds);
+                foreach (ShowController show in shows)
+                {
+                    show.Tick();
+                }
+
+                return true;
+            }
+
+            Action<ShowController> action = actions[random.Next(actions.Count)];
+            foreach (ShowController show in shows)
+            {
+                action(show);
+            }
+
+            return true;
+        }
+
+        /// <summary>True when a show that is resumed from this moment stands exactly as the show itself does:
+        /// no clock is counting down and no timed step is under way.</summary>
+        private static bool Still(ShowController show, SavedShow saved)
+        {
+            return !show.Engine.Clock.IsRunning
+                   && saved.State.Wait == ShowController.WaitKind.None
+                   && !(saved.State.Phase == ShowPhase.LevelIntro && saved.State.Level == 1 && saved.State.Step == 2);
+        }
+
+        [Test]
+        public static void AShowThatIsWrittenDownAndReadBackGoesOnExactlyAsTheShowItself()
+        {
+            int resumed = 0;
+            int compared = 0;
+            for (int seed = 1; seed <= 6; seed++)
+            {
+                var random = new Random(seed);
+                var pair = new Pair();
+                var names = new[] { "Akira", "Bao = 2", "Chi\nyo \\n", " ", null, "\u5c71\u7530" };
+                pair.First = new ShowController(Harness.MakeQuestions(), names, new Recorder(), () => pair.Now, count => 1 % count);
+
+                for (int step = 0; step < 4000; step++)
+                {
+                    if (pair.First.Phase == ShowPhase.Winnings)
+                    {
+                        // The show is over: there is nothing left to resume.
+                        SavedShow over;
+                        Check.False(SavedShow.TryParse(pair.First.Capture().ToText(), out over), "a finished show is not read back");
+                        break;
+                    }
+
+                    // Written down and read back at every step of the game.
+                    SavedShow saved = pair.First.Capture();
+                    string text = saved.ToText();
+                    SavedShow read;
+                    string at = "game " + seed + " step " + step + " (question " + pair.First.Engine.QuestionNumber
+                                + ", " + pair.First.Engine.Stage + ", button '" + pair.First.Host.StepCaption + "')";
+                    Check.True(SavedShow.TryParse(text, out read), "the saved show is read back at " + at);
+                    Check.Equal(text, read.ToText(), "and is the same text at " + at);
+                    Check.Equal(saved.Body, pair.First.Capture().Body, "writing it down changes nothing at " + at);
+
+                    // Every so many steps a second show is made from the text and played to the end of
+                    // the game - more often from a moment at which nothing is moving.
+                    bool still = Still(pair.First, saved);
+                    if (still ? step % 12 == seed % 12 : step % 19 == seed % 19)
+                    {
+                        resumed++;
+                        TimeSpan now = pair.Now;
+                        var again = new Random(seed * 1000 + step);
+                        ShowController original = ShowController.Resume(saved, new Recorder(), () => pair.Now, count => 1 % count);
+                        ShowController twin = ShowController.Resume(read, new Recorder(), () => pair.Now, count => 1 % count);
+                        Check.True(original != null && twin != null, "the show is resumed at " + at);
+                        Check.True(twin.Host.Hint.StartsWith(ShowController.ResumedNote, StringComparison.Ordinal), "the bar says the show was resumed at " + at);
+                        Check.False(twin.Engine.Clock.IsRunning, "the clock of a resumed show is stopped at " + at);
+                        Check.False(twin.CanUndo, "a resumed show has nothing to undo at " + at);
+                        if (still)
+                        {
+                            compared++;
+                            Check.Equal(Screens(pair.First), Screens(twin), "the resumed show stands where the show stood at " + at);
+                        }
+
+                        // The show itself cannot be played on twice, so the twin, which went through
+                        // the text, is played beside a show resumed from what was never written.
+                        ShowController lead = original;
+                        for (int more = 0; more < 4000; more++)
+                        {
+                            if (!RandomStep(again, pair, lead, twin))
+                            {
+                                break;
+                            }
+
+                            if (more % 4 == 0 || lead.Phase == ShowPhase.Winnings)
+                            {
+                                Check.Equal(Screens(lead), Screens(twin), "after " + (more + 1) + " more steps from " + at);
+                                Check.Equal(Dump(lead.History), Dump(twin.History), "the record after " + (more + 1) + " more steps from " + at);
+                            }
+                        }
+
+                        Check.Equal(ShowPhase.Winnings, twin.Phase, "the resumed show is played to its end from " + at);
+                        Check.Equal(lead.ResultsRecord(DateTime.MinValue), twin.ResultsRecord(DateTime.MinValue), "with the same record of results from " + at);
+                        pair.Now = now;
+                    }
+
+                    if (!RandomStep(random, pair, pair.First))
+                    {
+                        break;
+                    }
+                }
+
+                Check.Equal(ShowPhase.Winnings, pair.First.Phase, "game " + seed + " ends");
+            }
+
+            Console.WriteLine("      (" + resumed + " resumed shows, " + compared + " from a moment at which nothing moved)");
+            Check.True(resumed > 60, "many resumed shows were played (" + resumed + ")");
+            Check.True(compared > 40, "many of them from a moment at which nothing moved (" + compared + ")");
+        }
+
+        [Test]
+        public static void AResumedShowGoesOnLikeTheShowThatWasNeverInterrupted()
+        {
+            // A scripted game, interrupted after every click at which nothing is moving; the resumed
+            // show is then given the rest of the script, and must end exactly as the uninterrupted one.
+            var script = new List<Action<Studio>>();
+            Action<Action<Studio>> add = script.Add;
+            add(s => s.ToFirstQuestion());
+            add(s => s.Click("Show Question"));
+            add(s => s.Click("Show Choices"));
+            add(s => s.Show.ChooseAnswer(s.Wrong));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.Click("Next Player In"));
+            add(s => s.Click("Next Question"));
+            add(s => s.Open());
+            add(s => s.Show.UseLifeline(Lifeline.Pass));
+            add(s => s.Click("Restart Clock"));
+            add(s => s.Show.ChooseAnswer(s.Right));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.ToNextQuestion());
+            for (int i = 3; i <= 5; i++)
+            {
+                add(s => s.Play(true));
+                add(s => s.Click(s.Engine.QuestionNumber == 5 ? "Go To Break" : "Next Question"));
+            }
+
+            add(s => s.Click("Back From Break"));
+            add(s => s.ToNextQuestion());
+            add(s => s.Open());
+            add(s => s.Show.UseLifeline(Lifeline.AskAFriend));
+            add(s => s.Click("Restart Clock"));
+            add(s => s.Show.ChooseAnswer(s.Right));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.ToNextQuestion());
+            add(s => s.Open());
+            add(s => s.Show.UseLifeline(Lifeline.DoubleDip));
+            add(s => s.Show.ChooseAnswer(s.Wrong));
+            add(s => s.Click("Reveal First Answer"));
+            add(s => s.Click("Restart Clock"));
+            add(s => s.Show.ChooseAnswer(s.Right));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.ToNextQuestion());
+            add(s => s.Open());
+            add(s => s.Show.UseLifeline(Lifeline.TrustTheComputer));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.ToNextQuestion());
+            add(s => s.PlayAndMoveOn(true));
+            add(s => s.Open());
+            add(s => s.Show.ChooseAnswer(s.Right));
+            add(s => s.Click("Go To Break"));
+            add(s => s.Click("Back From Break"));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.ToNextQuestion());
+            add(s => s.Open());
+            add(s => s.Show.UseLifeline(Lifeline.AskTheAudience));
+            add(s => s.Show.SubmitAudienceVotes(3, 9, 0, 4));
+            add(s => s.Wait(4));
+            add(s => s.Click("Restart Clock"));
+            add(s => s.Show.ChooseAnswer(s.Right));
+            add(s => s.Click("Reveal Answer"));
+            add(s => s.ToNextQuestion());
+            add(s => s.PlayAndMoveOn(true));
+            add(s => s.PlayAndMoveOn(true));
+            add(s => s.Play(true));
+
+            add(s => s.ClickUntil(() => s.Show.CanTakeSecondChance, "the Second Chance"));
+            add(s => s.Show.TakeSecondChance());
+            add(s => s.Click("Start Level 4"));
+            add(s => s.Play(true));
+            add(s => s.Click("Show Winnings"));
+
+            var whole = new Studio();
+            whole.NextRandom = 1;
+            foreach (Action<Studio> step in script)
+            {
+                step(whole);
+            }
+
+            Check.Equal(ShowPhase.Winnings, whole.Show.Phase, "the script plays a whole game");
+            string end = Screens(whole.Show);
+            string record = whole.Show.ResultsRecord(DateTime.MinValue);
+
+            int interrupted = 0;
+            for (int cut = 0; cut < script.Count; cut++)
+            {
+                var first = new Studio();
+                first.NextRandom = 1;
+                for (int i = 0; i <= cut; i++)
+                {
+                    script[i](first);
+                }
+
+                if (first.Show.Phase == ShowPhase.Winnings)
+                {
+                    continue;
+                }
+
+                SavedShow saved;
+                Check.True(SavedShow.TryParse(first.Show.Capture().ToText(), out saved), "read back after step " + cut);
+                if (!Still(first.Show, saved))
+                {
+                    continue;
+                }
+
+                interrupted++;
+                var second = new Studio(saved, first.Now);
+                second.NextRandom = 1;
+                Check.Equal(Screens(first.Show), Screens(second.Show), "the resumed show stands where the show stood after step " + cut);
+                for (int i = cut + 1; i < script.Count; i++)
+                {
+                    script[i](second);
+                }
+
+                Check.Equal(end, Screens(second.Show), "the same end when interrupted after step " + cut);
+                Check.Equal(record, second.Show.ResultsRecord(DateTime.MinValue), "the same record when interrupted after step " + cut);
+            }
+
+            Check.True(interrupted > 30, "the game was interrupted at many moments (" + interrupted + ")");
+        }
+
+        [Test]
+        public static void AShowInterruptedWhileSomethingMovesComesBackStandingStill()
+        {
+            // The clock was counting down: it waits, and restarts at the next 15 second mark.
+            Studio s = AtQuestion(7);
+            s.Wait(12.5);
+            ShowController clock = ShowController.Resume(s.Show.Capture(), s.Audio, () => s.Now);
+            Check.True(clock.Engine.ClockHeld, "the clock waits");
+            Check.Equal("17.5", clock.Host.Clock, "at the time it showed");
+            Check.Equal("Restart Clock", clock.Host.StepCaption, "the main button");
+            Check.Equal(
+                ShowController.ResumedNote
+                + "The clock is stopped at 17.5. Click the answer or the lifeline Player 1 asked for, or restart the clock at 30 seconds.",
+                clock.Host.Hint,
+                "the bar says what to do next");
+            s.Audio.Log.Clear();
+            clock.Advance();
+            Check.Equal("30.0", clock.Host.Clock, "restarted at 30 seconds");
+            Check.Sequence(new[] { Cues.ClockMusic(7, false, 30) }, s.Audio.Log, "with the music of that mark and no other sound");
+
+            // The audience result was waiting for its music to end: it is shown.
+            Studio a = AtQuestion(11);
+            a.Show.UseLifeline(Lifeline.AskTheAudience);
+            a.Show.SubmitAudienceVotes(1, 2, 3, 4);
+            Check.False(a.Show.Player.PollVisible, "the result is not shown while the music plays");
+            ShowController poll = ShowController.Resume(a.Show.Capture(), null, () => a.Now);
+            Check.True(poll.Player.PollVisible, "the result is on the Player Screen");
+            Check.Equal("Restart Clock", poll.Host.StepCaption, "the clock can be restarted");
+            Check.True(poll.Host.StepEnabled, "at once");
+
+            // The three beeps were playing: the Level 3 money tree page is open.
+            Studio b = AtQuestion(10);
+            b.Show.ChooseAnswer(b.Right);
+            b.RevealLocked();
+            b.Click("Show Level 3 Money Tree");
+            Check.Equal(ShowPhase.Question, b.Show.Phase, "the three beeps are playing");
+            ShowController beeps = ShowController.Resume(b.Show.Capture(), null, () => b.Now);
+            Check.Equal(ShowPhase.LevelIntro, beeps.Phase, "the money tree page");
+            Check.Equal("Level 3 Money Tree", beeps.Host.Title, "of Level 3");
+
+            // The Level 1 money tree was lighting up: the host starts it again.
+            var t = new Studio();
+            t.ClickUntil(() => t.Show.Host.StepCaption == "Start Money Tree", "the money tree");
+            t.Click("Start Money Tree");
+            t.Wait(5);
+            ShowController tree = ShowController.Resume(t.Show.Capture(), null, () => t.Now);
+            Check.Equal("Start Money Tree", tree.Host.StepCaption, "the main button");
+            Check.True(tree.Host.StepEnabled, "can be clicked again");
+        }
+
+        [Test]
+        public static void AClockInterruptedJustAfterItWasRestartedGetsTheSameTimeAgain()
+        {
+            // Ask a Friend with 8 seconds left gives 15. The show is written down in the same click as
+            // Restart Clock, so the clock still reads 15.0: resumed, it restarts at 15 and not at 30.
+            Studio s = AtQuestion(7);
+            s.Wait(22);
+            s.Show.UseLifeline(Lifeline.AskAFriend);
+            s.Click("Restart Clock");
+            Check.Equal("15.0", s.Show.Host.Clock, "restarted at 15 seconds");
+            ShowController friend = ShowController.Resume(s.Show.Capture(), s.Audio, () => s.Now);
+            Check.True(friend.Engine.ClockHeld, "the clock waits");
+            Check.Equal("15.0", friend.Host.Clock, "at the time it showed");
+            Check.Equal(
+                ShowController.ResumedNote
+                + ShowController.HeldClockHint("Player 1", false, "15.0", 15),
+                friend.Host.Hint,
+                "the bar names 15 seconds");
+            Check.True(friend.Host.Hint.EndsWith("or restart the clock at 15 seconds.", StringComparison.Ordinal), "in these words");
+            s.Audio.Log.Clear();
+            friend.Advance();
+            Check.Equal("15.0", friend.Host.Clock, "the player gets the 15 seconds of the lifeline, not 30");
+            Check.Sequence(new[] { Cues.ClockMusic(7, false, 15) }, s.Audio.Log, "with the music of that mark");
+
+            // A moment later the clock reads 14.9: still 15.
+            Studio m = AtQuestion(7);
+            m.Wait(22);
+            m.Show.UseLifeline(Lifeline.AskAFriend);
+            m.Click("Restart Clock");
+            m.Wait(0.15);
+            ShowController moment = ShowController.Resume(m.Show.Capture(), null, () => m.Now);
+            Check.Equal("14.9", moment.Host.Clock, "a moment later");
+            moment.Advance();
+            Check.Equal("15.0", moment.Host.Clock, "the same 15 seconds");
+
+            // The same after Undo Last Step: the clock that was restarted at 15 comes back at 15.
+            Studio u = AtQuestion(7);
+            u.Wait(20);
+            u.Show.UseLifeline(Lifeline.AskAFriend);
+            Check.True(u.Show.Undo(), "undone");
+            Check.Equal("10.0", u.Show.Host.Clock, "the clock of that moment");
+            u.Click("Restart Clock");
+            Check.Equal("15.0", u.Show.Host.Clock, "restarted at 15 seconds");
+            ShowController undone = ShowController.Resume(u.Show.Capture(), null, () => u.Now);
+            Check.True(undone.Host.Hint.EndsWith("or restart the clock at 15 seconds.", StringComparison.Ordinal), "the bar names 15 seconds");
+            undone.Advance();
+            Check.Equal("15.0", undone.Host.Clock, "not 30");
+
+            // Question 11 (45 seconds): a restart at 30 comes back as 30, a question just opened as 45.
+            Studio q = AtQuestion(11);
+            q.Wait(20);
+            q.Show.UseLifeline(Lifeline.AskAFriend);
+            q.Click("Restart Clock");
+            Check.Equal("30.0", q.Show.Host.Clock, "25 seconds left become 30");
+            ShowController thirty = ShowController.Resume(q.Show.Capture(), null, () => q.Now);
+            thirty.Advance();
+            Check.Equal("30.0", thirty.Host.Clock, "not 45");
+
+            Studio o = AtQuestion(11);
+            ShowController opened = ShowController.Resume(o.Show.Capture(), null, () => o.Now);
+            opened.Advance();
+            Check.Equal("45.0", opened.Host.Clock, "the full time of the question");
+        }
+
+        [Test]
+        public static void ASavedShowThatIsDamagedOrCannotBeIsNotRead()
+        {
+            Studio s = AtQuestion(8);
+            s.Show.UseLifeline(Lifeline.DoubleDip);
+            s.Show.ChooseAnswer(s.Wrong);
+            SavedShow good = s.Show.Capture();
+            string text = good.ToText();
+            SavedShow read;
+            Check.True(SavedShow.TryParse(text, out read), "the text itself is read");
+            Check.Equal(8, read.QuestionNumber, "the question");
+            Check.Equal("at Question 8", read.Where, "in words");
+            Check.Sequence(s.Engine.Contestants.Select(c => c.Name), read.ContestantNames, "the names");
+            Check.Equal(Dump(s.Engine.Questions.Select(q => q.ToString() + "|" + string.Join("|", q.Choices) + "|" + q.Correct + "|" + q.SourcePath)),
+                Dump(read.Questions.Select(q => q.ToString() + "|" + string.Join("|", q.Choices) + "|" + q.Correct + "|" + q.SourcePath)),
+                "the questions as they were imported");
+            Check.True(SavedShow.TryParse("\uFEFF" + text.Replace("\r\n", "\n") + "\n\n", out read), "other line ends and a mark in front do no harm");
+
+            Check.False(SavedShow.TryParse(null, out read), "nothing");
+            Check.True(read == null, "no show comes out");
+            Check.False(SavedShow.TryParse(string.Empty, out read), "an empty text");
+            Check.False(SavedShow.TryParse("hello", out read), "another text");
+            Check.False(SavedShow.TryParse(text.Replace(SavedShow.HeaderName + " 1", SavedShow.HeaderName + " 2"), out read), "another version");
+            Check.False(SavedShow.TryParse(text.Substring(0, text.Length - "end\r\n".Length), out read), "without its last line");
+
+            // Cut short anywhere (a power cut in the middle of writing).
+            for (int length = 0; length < text.Length - 2; length += 37)
+            {
+                Check.False(SavedShow.TryParse(text.Substring(0, length), out read), "cut short after " + length + " characters");
+            }
+
+            Check.True(SavedShow.TryParse(text.Substring(0, text.Length - 2), out read), "the last line end may be missing");
+            Check.False(SavedShow.TryParse(text.Substring(0, text.Length - 3), out read), "but not a letter of the last line");
+
+            // One character changed anywhere, one line lost or doubled anywhere.
+            var random = new Random(5);
+            for (int i = 0; i < 400; i++)
+            {
+                int at = random.Next(text.Length);
+                char other = (char)(text[at] == 'x' ? 'y' : 'x');
+                if (text[at] == '\r' || text[at] == '\n')
+                {
+                    continue;
+                }
+
+                string changed = text.Substring(0, at) + other + text.Substring(at + 1);
+                Check.False(SavedShow.TryParse(changed, out read), "character " + at + " changed");
+            }
+
+            string[] lines = text.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            for (int i = 0; i < lines.Length - 1; i++)
+            {
+                var without = new List<string>(lines);
+                without.RemoveAt(i);
+                Check.False(SavedShow.TryParse(string.Join("\r\n", without), out read), "line " + i + " lost");
+                var twice = new List<string>(lines);
+                twice.Insert(i, lines[i]);
+                Check.False(SavedShow.TryParse(string.Join("\r\n", twice), out read), "line " + i + " doubled");
+            }
+
+            // A text that is whole and unchanged but tells of a show that cannot be.
+            Func<Action<ControllerState>, string> with = change =>
+            {
+                ControllerState state = s.Show.Capture().State;
+                change(state);
+                return new SavedShow(s.Engine.Questions.ToList(), good.Game, state, DateTime.Now).ToText();
+            };
+            Check.True(SavedShow.TryParse(with(state => { }), out read), "unchanged, it is read");
+            Check.False(SavedShow.TryParse(with(state => state.Phase = ShowPhase.Winnings), out read), "the winnings are never written down");
+            Check.False(SavedShow.TryParse(with(state => state.Phase = ShowPhase.Opening), out read), "the opening in the middle of Question 8");
+            Check.False(SavedShow.TryParse(with(state => state.Phase = ShowPhase.LevelIntro), out read), "a money tree page in the middle of Question 8");
+            Check.False(SavedShow.TryParse(with(state => state.Beat = ShowController.Beat.Ready), out read), "a question not yet shown with an answer locked in");
+            Check.False(SavedShow.TryParse(with(state => state.Beat = ShowController.Beat.After), out read), "a question revealed that is not");
+            Check.False(SavedShow.TryParse(with(state => state.Moved = true), out read), "moved on in the middle of the question");
+            Check.False(SavedShow.TryParse(with(state => state.Blank = true), out read), "a blank screen in the middle of the question");
+            Check.False(SavedShow.TryParse(with(state => state.BreakStage = 1), out read), "the break of Question 10 on Question 8");
+            Check.False(SavedShow.TryParse(with(state => state.BreakStage = 3), out read), "a break that does not exist");
+            Check.False(SavedShow.TryParse(with(state => state.PollVisible = true), out read), "an audience result without the audience");
+            Check.False(SavedShow.TryParse(with(state => state.Wait = ShowController.WaitKind.ThreeBeeps), out read), "three beeps on Question 8");
+            Check.False(SavedShow.TryParse(with(state => state.After = new[] { ShowController.AfterStep.NextQuestion }), out read), "steps after a reveal that has not happened");
+            Check.False(SavedShow.TryParse(with(state => state.Pick = 4), out read), "a fifth choice");
+            Check.False(SavedShow.TryParse(with(state => state.PickQuestion = 16), out read), "a sixteenth question");
+            Check.False(SavedShow.TryParse(with(state => state.History = new[] { new ShowEvent(9, ShowEventKind.Answer, 1, 1, 0) }), out read), "the record of a question not yet reached");
+            Check.False(SavedShow.TryParse(with(state => state.History = new[] { new ShowEvent(8, ShowEventKind.Lifeline, 7, 1, 0) }), out read), "a seventh player");
+            Check.False(SavedShow.TryParse(with(state => state.History = new[] { new ShowEvent(8, ShowEventKind.Lifeline, 1, 9, 0) }), out read), "a lifeline that does not exist");
+
+            // The steps after a reveal must be steps that follow that question.
+            Studio r = AtQuestion(4);
+            r.Show.ChooseAnswer(r.Right);
+            r.Click("Reveal Answer");
+            SavedShow revealed = r.Show.Capture();
+            Func<ShowController.AfterStep[], string> after = steps =>
+            {
+                ControllerState state = r.Show.Capture().State;
+                state.After = steps;
+                return new SavedShow(r.Engine.Questions.ToList(), revealed.Game, state, DateTime.Now).ToText();
+            };
+            Check.True(SavedShow.TryParse(after(new[] { ShowController.AfterStep.NextQuestion }), out read), "Next Question after Question 4");
+            Check.False(SavedShow.TryParse(after(new ShowController.AfterStep[0]), out read), "nothing to do after a reveal");
+            Check.False(SavedShow.TryParse(after(new[] { ShowController.AfterStep.ShowWinnings }), out read), "the winnings after Question 4");
+            Check.False(SavedShow.TryParse(after(new[] { ShowController.AfterStep.NextPlayerIn, ShowController.AfterStep.NextQuestion }), out read), "a next player after a right answer");
+
+            // Texts damaged at random never do worse than not being read.
+            for (int i = 0; i < 300; i++)
+            {
+                var damaged = new System.Text.StringBuilder(text);
+                for (int hits = random.Next(1, 4); hits > 0; hits--)
+                {
+                    int at = random.Next(damaged.Length);
+                    switch (random.Next(3))
+                    {
+                        case 0:
+                            damaged.Remove(at, Math.Min(random.Next(1, 40), damaged.Length - at));
+                            break;
+                        case 1:
+                            damaged.Insert(at, (char)random.Next(32, 127));
+                            break;
+                        default:
+                            damaged[at] = (char)random.Next(1, 0x3000);
+                            break;
+                    }
+                }
+
+                SavedShow.TryParse(damaged.ToString(), out read);
+            }
+        }
+
+        [Test]
+        public static void TheShowInProgressIsKeptAsAFileAndTheResultsAreAddedToAnother()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "omhs-tests-" + Guid.NewGuid().ToString("N"));
+            var problems = new List<Exception>();
+            Action<Exception> listener = ShowStore.ProblemFound;
+            ShowStore.ProblemFound = problems.Add;
+            try
+            {
+                // The folder is made when the first file is written.
+                var store = new ShowStore(System.IO.Path.Combine(folder, "kept"));
+                SavedShow read;
+                Check.False(store.HasShow, "no show at first");
+                Check.Equal(SavedShowFound.None, store.Read(out read), "nothing to read");
+
+                Studio s = AtQuestion(2);
+                Check.True(store.Save(s.Show.Capture()), "saved");
+                Check.True(store.HasShow, "the file is there");
+                Check.Sequence(new[] { ShowStore.ShowFileName }, System.IO.Directory.GetFiles(System.IO.Path.Combine(folder, "kept")).Select(System.IO.Path.GetFileName), "and no other file beside it");
+                DateTime written = System.IO.File.GetLastWriteTimeUtc(store.ShowPath);
+                System.IO.File.SetLastWriteTimeUtc(store.ShowPath, written.AddDays(-1));
+                Check.True(store.Save(s.Show.Capture()), "saved again");
+                Check.Equal(written.AddDays(-1), System.IO.File.GetLastWriteTimeUtc(store.ShowPath), "the same show is not written twice");
+
+                s.Show.ChooseAnswer(s.Wrong);
+                s.Click("Reveal Answer");
+                Check.True(store.Save(s.Show.Capture()), "the next step is written over the old file");
+                Check.Sequence(new[] { ShowStore.ShowFileName }, System.IO.Directory.GetFiles(System.IO.Path.Combine(folder, "kept")).Select(System.IO.Path.GetFileName), "still one file");
+                Check.Equal(SavedShowFound.Readable, new ShowStore(System.IO.Path.Combine(folder, "kept")).Read(out read), "another run of the program finds it");
+                Check.Equal(s.Show.Capture().Body, read.Body, "as it was written");
+                ShowController resumed = ShowController.Resume(read, null, () => s.Now);
+                Check.Equal(Screens(s.Show), Screens(resumed), "and resumes it");
+                Check.True(store.HasShow, "reading leaves the file where it is");
+
+                // A file that cannot be read is set aside, once.
+                System.IO.File.WriteAllText(store.UnreadablePath, "an older one");
+                System.IO.File.WriteAllText(store.ShowPath, System.IO.File.ReadAllText(store.ShowPath).Replace("Topic 3", "Topic X"));
+                Check.Equal(SavedShowFound.Unreadable, store.Read(out read), "a changed file is not read");
+                Check.True(read == null, "no show comes out");
+                Check.False(store.HasShow, "the file is gone from its place");
+                Check.Contains("Topic X", System.IO.File.ReadAllText(store.UnreadablePath), "and set aside in place of the older one");
+                Check.Equal(SavedShowFound.None, store.Read(out read), "the next start finds nothing");
+
+                // Taken away when the show is over.
+                Check.True(store.Save(s.Show.Capture()), "saved once more (the same show as before the damage)");
+                Check.True(store.HasShow, "written although it is the show that was written last: the file was gone");
+                store.Delete();
+                Check.False(store.HasShow, "deleted");
+                Check.False(System.IO.File.Exists(store.UnreadablePath), "and with it the copy that was set aside: it holds the answers too");
+                store.Delete();
+
+                // The copy that was set aside goes as well when there is no show in progress beside it.
+                System.IO.File.WriteAllText(store.UnreadablePath, "set aside earlier");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "kept", "Other.txt"), "not the program's");
+                store.Delete();
+                Check.Sequence(new[] { "Other.txt" }, System.IO.Directory.GetFiles(System.IO.Path.Combine(folder, "kept")).Select(System.IO.Path.GetFileName), "only the program's own files are taken away");
+                System.IO.File.Delete(System.IO.Path.Combine(folder, "kept", "Other.txt"));
+
+                // Results are added, never written over.
+                Check.False(store.AppendResults(string.Empty), "nothing to add");
+                Check.True(store.AppendResults("Show ended: one\r\nWinner: nobody\r\n"), "the first show");
+                Check.True(store.AppendResults("Show ended: two"), "the second show");
+                Check.Equal(
+                    "Show ended: one\r\nWinner: nobody\r\n\r\nShow ended: two\r\n\r\n",
+                    System.IO.File.ReadAllText(store.ResultsPath),
+                    "both, with an empty line after each");
+                Check.Equal(0, problems.Count, "no problem so far");
+
+                // A folder that cannot be written to: no file, no exception, and one note for the log.
+                string blocked = System.IO.Path.Combine(folder, "a file");
+                System.IO.File.WriteAllText(blocked, "in the way");
+                var nowhere = new ShowStore(System.IO.Path.Combine(blocked, "below"));
+                Check.False(nowhere.Save(s.Show.Capture()), "not saved");
+                Check.False(nowhere.Save(s.Show.Capture()), "not saved the second time either");
+                Check.False(nowhere.AppendResults("Show ended: three"), "no results");
+                Check.False(nowhere.HasShow, "no show");
+                Check.Equal(SavedShowFound.None, nowhere.Read(out read), "nothing to read");
+                nowhere.Delete();
+                Check.Equal(2, problems.Count, "one note for the show that could not be saved and one for the results");
+
+                // A listener that fails does not reach the show.
+                ShowStore.ProblemFound = problem => { throw new InvalidOperationException("the log is broken"); };
+                Check.False(new ShowStore(System.IO.Path.Combine(blocked, "below")).Save(s.Show.Capture()), "still only not saved");
+            }
+            finally
+            {
+                ShowStore.ProblemFound = listener;
+                if (System.IO.Directory.Exists(folder))
+                {
+                    System.IO.Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Test]
+        public static void TheShowTellsWhenAStepWasTakenAndNotWhileTheClockCountsDown()
+        {
+            var s = new Studio();
+            int steps = 0;
+            s.Show.StepTaken += (sender, e) => steps++;
+            s.ToFirstQuestion();
+            Check.True(steps > 20, "every click on the way to Question 1 is a step");
+            s.Open();
+            steps = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                s.Wait(0.1);
+            }
+
+            Check.Equal(0, steps, "ten seconds of the clock counting down are no step");
+            s.Wait(6);
+            Check.Equal(1, steps, "the clock running out is one");
+            s.Wait(3);
+            Check.Equal(1, steps, "and no more after that");
+            s.Show.UseLifeline(Lifeline.Pass);
+            Check.Equal(2, steps, "a lifeline");
+            s.Click("Restart Clock");
+            s.Show.ChooseAnswer(s.Right);
+            s.Click("Reveal Answer");
+            Check.Equal(5, steps, "the clock restarted, an answer, the reveal");
+            s.Show.Undo();
+            Check.Equal(6, steps, "and Undo Last Step");
+        }
+
+        // ---------------------------------------------------------------- what the host is told (HostNotices)
+
+        private static Question NoticeQuestion(string text, string a = "Naruto", string b = "Bleach", string c = "One Piece", string d = "Akira")
+        {
+            return new Question("Anime", new[] { text, string.Empty, string.Empty }, new[] { a, b, c, d }, AnswerChoice.A, text + ".txt");
+        }
+
+        [Test]
+        public static void QuestionsAreNamedAsAListTheHostCanRead()
+        {
+            Check.Equal(string.Empty, HostNotices.QuestionList(null), "no list");
+            Check.Equal(string.Empty, HostNotices.QuestionList(new int[0]), "an empty list");
+            Check.Equal("Question 4", HostNotices.QuestionList(new[] { 4 }), "one");
+            Check.Equal("Questions 4 and 9", HostNotices.QuestionList(new[] { 4, 9 }), "two");
+            Check.Equal("Questions 5 and 6", HostNotices.QuestionList(new[] { 5, 6 }), "two neighbours are not a run");
+            Check.Equal("Questions 4, 9 and 12 to 15", HostNotices.QuestionList(new[] { 4, 9, 12, 13, 14, 15 }), "a run of three or more");
+            Check.Equal("Questions 1 to 15", HostNotices.QuestionList(Enumerable.Range(1, 15).ToList()), "all of them");
+        }
+
+        [Test]
+        public static void TheSameQuestionInTwoRowsIsFoundByItsFileAndByItsText()
+        {
+            var questions = new Question[15];
+            var files = new string[15];
+            for (int i = 0; i < 15; i++)
+            {
+                questions[i] = NoticeQuestion("Which show is number " + (i + 1) + "?");
+                files[i] = @"C:\Quiz\" + (i + 1) + ".txt";
+            }
+
+            Check.Equal(0, HostNotices.SameQuestions(questions, files).Count, "fifteen different questions");
+            Check.Equal(0, HostNotices.SameQuestions(null, null).Count, "no questions at all");
+            Check.Equal(0, HostNotices.SameQuestions(new Question[15], new string[15]).Count, "an empty list");
+
+            // The same text in another file: other capitals and blanks, the choices in another order.
+            questions[5] = NoticeQuestion("  which SHOW is  number 5? ", "Akira", "One Piece", "Bleach", "naruto");
+            IList<IList<int>> same = HostNotices.SameQuestions(questions, files);
+            Check.Equal(1, same.Count, "one pair");
+            Check.Sequence(new[] { 5, 6 }, same[0], "Questions 5 and 6");
+            Check.Equal(1, HostNotices.SameQuestions(questions, null).Count, "found without the files as well");
+
+            // The same file in two rows, whatever the capitals of its path; and a third row with the
+            // text of the pair above joins that pair.
+            files[11] = @"c:\quiz\2.TXT";
+            questions[14] = NoticeQuestion("Which show is number 5?");
+            same = HostNotices.SameQuestions(questions, files);
+            Check.Equal(2, same.Count, "two groups");
+            Check.Sequence(new[] { 2, 12 }, same[0], "the file used twice comes first: it has the lower number");
+            Check.Sequence(new[] { 5, 6, 15 }, same[1], "three rows with one question");
+
+            // A row without a question is not looked at, and a file that is not known is no file.
+            questions[1] = null;
+            files[2] = string.Empty;
+            files[3] = string.Empty;
+            same = HostNotices.SameQuestions(questions, files);
+            Check.Equal(1, same.Count, "only the three rows are left");
+            Check.Sequence(new[] { 5, 6, 15 }, same[0], "the three rows");
+        }
+
+        [Test]
+        public static void BeforeTheShowStartsTheHostIsAskedOnceAboutAllThatNeedsALook()
+        {
+            var none = new List<IList<int>>();
+            Check.True(HostNotices.StartQuestion(null, null) == null, "nothing to ask about");
+            Check.True(HostNotices.StartQuestion(new int[0], none) == null, "nothing to ask about, with empty lists");
+
+            Check.Equal(
+                "The file of Question 7 could not be read again. The copy imported earlier will be used.\r\n\r\nStart the show anyway?",
+                HostNotices.StartQuestion(new[] { 7 }, none),
+                "one file is gone");
+            Check.Equal(
+                "The files of Questions 7 and 9 could not be read again. The copies imported earlier will be used.\r\n\r\nStart the show anyway?",
+                HostNotices.StartQuestion(new[] { 7, 9 }, null),
+                "two files are gone");
+            Check.Equal(
+                "Questions 5 and 6 are the same question.\r\n\r\nStart the show anyway?",
+                HostNotices.StartQuestion(null, new List<IList<int>> { new[] { 5, 6 } }),
+                "the same question twice");
+            Check.Equal(
+                "The files of Questions 1 to 15 could not be read again. The copies imported earlier will be used.\r\n\r\n"
+                + "Questions 2 and 12 are the same question.\r\n\r\n"
+                + "Questions 5, 6 and 15 are the same question.\r\n\r\n"
+                + "Start the show anyway?",
+                HostNotices.StartQuestion(Enumerable.Range(1, 15).ToList(), new List<IList<int>> { new[] { 2, 12 }, new[] { 5, 6, 15 } }),
+                "everything in one question");
+            Check.True(HostNotices.StartQuestion(null, new List<IList<int>> { null, new[] { 3 } }) == null, "a group of one is no group");
+        }
+
+        [Test]
+        public static void TheWelcomePageSaysWhatIsWrongWithTheSounds()
+        {
+            Check.Equal(string.Empty, HostNotices.SoundsNotice(0, 60, null), "all is well");
+            Check.Equal(string.Empty, HostNotices.SoundsNotice(0, 60, new string[0]), "all is well, with an empty list");
+            Check.Equal(
+                "This copy of the program has no sounds: the show will run silently.",
+                HostNotices.SoundsNotice(60, 60, null),
+                "the small build without sounds");
+            Check.Equal(
+                "1 sound of the show is missing from this copy of the program: nothing will be heard at that moment of the show.",
+                HostNotices.SoundsNotice(1, 60, null),
+                "one sound is missing");
+            Check.Equal(
+                "3 sounds of the show are missing from this copy of the program: nothing will be heard at those moments of the show.",
+                HostNotices.SoundsNotice(3, 60, null),
+                "three are missing");
+            Check.Equal(
+                "1 file in the Sounds folder cannot be played and the built-in sound is used instead: OpeningTheme.wav.",
+                HostNotices.SoundsNotice(0, 60, new[] { "OpeningTheme.wav" }),
+                "one file that cannot be played");
+            Check.Equal(
+                "3 files in the Sounds folder cannot be played and the built-in sounds are used instead: a.wav, b.wav, c.wav.",
+                HostNotices.SoundsNotice(0, 60, new[] { "a.wav", "b.wav", "c.wav" }),
+                "three files");
+            Check.Equal(
+                "7 files in the Sounds folder cannot be played and the built-in sounds are used instead: a.wav, b.wav, c.wav, d.wav, e.wav and 2 more.",
+                HostNotices.SoundsNotice(0, 60, new[] { "a.wav", "b.wav", "c.wav", "d.wav", "e.wav", "f.wav", "g.wav" }),
+                "more files than a sentence names");
+
+            // Without built-in sounds nothing is used instead.
+            Check.Equal(
+                "This copy of the program has no sounds: the show will run silently. 2 files in the Sounds folder cannot be played: a.wav, b.wav.",
+                HostNotices.SoundsNotice(60, 60, new[] { "a.wav", "b.wav" }),
+                "no sounds, and files that cannot be played");
+            Check.Equal(string.Empty, HostNotices.SoundsNotice(0, 0, null), "a show that calls for no sound");
+        }
+
+        [Test]
+        public static void TheHostIsAskedBeforeANewShowReplacesASavedOne()
+        {
+            Check.Equal(
+                "A show that was interrupted at Question 9 (24/12/2026 14:05) is still saved. Starting a new show discards it: "
+                + "it can then no longer be resumed.\r\n\r\nStart the new show?",
+                HostNotices.DiscardSavedShowQuestion("at Question 9", "24/12/2026 14:05"),
+                "where it stood and when");
+            Check.Equal(
+                "A show that was interrupted before Question 6 is still saved. Starting a new show discards it: "
+                + "it can then no longer be resumed.\r\n\r\nStart the new show?",
+                HostNotices.DiscardSavedShowQuestion(" before Question 6 ", null),
+                "without a time");
+            Check.Contains("A show that was interrupted is still saved.", HostNotices.DiscardSavedShowQuestion(null, " "), "with nothing known of it");
+
+            // The words the saved show has for where it stood fit into the question.
+            Studio s = AtQuestion(9);
+            SavedShow saved = s.Show.Capture();
+            Check.Contains("interrupted at Question 9 ", HostNotices.DiscardSavedShowQuestion(saved.Where, "now"), "from a saved show");
+        }
+
+        [Test]
+        public static void TheWelcomePageSaysWhichDisplayThePlayerScreenWillTake()
+        {
+            Check.Equal(string.Empty, HostNotices.StartDisplayLine(1, 1, 1), "one display: nothing");
+            Check.Equal(string.Empty, HostNotices.StartDisplayLine(0, 0, 0), "no display that Windows knows of");
+            Check.Equal(
+                "When the show starts, the Player Screen opens full screen on display 2. This window is on display 1: "
+                + "if the room can see it here, drag it to the other display before you click Start The Show.",
+                HostNotices.StartDisplayLine(2, 2, 1),
+                "two displays");
+            Check.Contains("on display 1. This window is on display 2:", HostNotices.StartDisplayLine(2, 1, 2), "the other way round");
+            Check.Contains("on display 3. This window is on display 1:", HostNotices.StartDisplayLine(3, 3, 1), "three displays");
+            Check.Equal(string.Empty, HostNotices.StartDisplayLine(2, 2, 2), "both on one display: nothing sure to say");
+            Check.Equal(string.Empty, HostNotices.StartDisplayLine(2, 0, 1), "a display without a number");
+            Check.Equal(string.Empty, HostNotices.StartDisplayLine(2, 2, 0), "a window without a display");
+        }
+
+        [Test]
+        public static void ADisplayHasTheNumberWindowsGivesIt()
+        {
+            Check.Equal(1, HostNotices.DisplayNumber(@"\\.\DISPLAY1", 0), "the first display");
+            Check.Equal(2, HostNotices.DisplayNumber(@"\\.\DISPLAY2", 0), "the number is read from the name, not from the place in the list");
+            Check.Equal(12, HostNotices.DisplayNumber(@"\\.\DISPLAY12", 3), "two digits");
+            Check.Equal(3, HostNotices.DisplayNumber("\\\\.\\DISPLAY3\0left over", 0), "leftovers behind a zero character are not read");
+            Check.Equal(4, HostNotices.DisplayNumber("Projector", 3), "a name without a number: the place in the list");
+            Check.Equal(1, HostNotices.DisplayNumber(null, 0), "no name");
+            Check.Equal(2, HostNotices.DisplayNumber(string.Empty, 1), "an empty name");
+            Check.Equal(1, HostNotices.DisplayNumber("DISPLAY0", 0), "a zero is no number of a display");
+            Check.Equal(1, HostNotices.DisplayNumber("Display", -5), "a place before the list");
+        }
+
+        [Test]
+        public static void TheBarSaysWhereThePlayerScreenIsWhileAShowRuns()
+        {
+            Check.Equal(string.Empty, HostNotices.DisplayLine(false, 1, true, 1, false, true, null), "no show: nothing");
+            Check.Equal(string.Empty, HostNotices.DisplayLine(false, 2, true, 2, true, false, "Help"), "no show, two displays: nothing");
+
+            // One display, however the Player Screen stands.
+            Check.Equal(HostNotices.OneDisplay, HostNotices.DisplayLine(true, 1, true, 1, false, true, null), "one display");
+            Check.Equal(
+                HostNotices.OneDisplayWithoutPlayerScreen,
+                HostNotices.DisplayLine(true, 1, false, 0, false, false, null),
+                "one display, Player Screen hidden");
+            Check.Equal(
+                HostNotices.OneDisplayWithoutPlayerScreen,
+                HostNotices.DisplayLine(true, 0, false, 0, false, false, null),
+                "no display that Windows knows of");
+            Check.Contains("behind this window", HostNotices.OneDisplay, "where the Player Screen is");
+            Check.Contains("right and wrong marks", HostNotices.OneDisplay, "what the room would see");
+            Check.Contains("not on screen", HostNotices.OneDisplayWithoutPlayerScreen, "that the Player Screen is away");
+            Check.Contains("right and wrong marks", HostNotices.OneDisplayWithoutPlayerScreen, "what the room would see, here too");
+
+            Check.Equal("Player Screen is on display 2.", HostNotices.DisplayLine(true, 2, true, 2, true, false, null), "two displays, all as it should be");
+            Check.Equal("Player Screen is on display 3.", HostNotices.DisplayLine(true, 3, true, 3, true, false, null), "three displays");
+            Check.Equal(
+                "Player Screen is on display 2, not full screen (F11).",
+                HostNotices.DisplayLine(true, 2, true, 2, false, false, null),
+                "taken out of full screen");
+            Check.Equal(
+                "Player Screen is on display 1, the same display as this window: Player Screen > Move To Next Display puts it on the other one.",
+                HostNotices.DisplayLine(true, 2, true, 1, true, true, "Help"),
+                "both windows on one of two displays");
+            Check.Equal(
+                "The Player Screen is not on screen: the Player Screen menu shows it again.",
+                HostNotices.DisplayLine(true, 2, false, 0, false, false, null),
+                "hidden or put aside");
+            Check.Equal(
+                "Warning: The window \"How To Run The Show\" is covering the Player Screen on display 2. Move it back to this display or close it.",
+                HostNotices.DisplayLine(true, 2, true, 2, true, false, " How To Run The Show "),
+                "the help lies on the Player Screen");
+            Check.Equal(
+                "Warning: A window of the program is covering the Player Screen on display 2. Move it back to this display or close it.",
+                HostNotices.DisplayLine(true, 2, true, 2, true, false, string.Empty),
+                "a window without a title");
         }
     }
 }

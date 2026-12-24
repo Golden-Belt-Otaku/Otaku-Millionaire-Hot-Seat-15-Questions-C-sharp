@@ -16,8 +16,10 @@ The host runs the show in one window. The players and the audience watch a secon
 
 ## Build and run
 
-Open `Otaku Millionaire Hot Seat.slnx` in Visual Studio, choose **Release** and build. Or, from a
-Developer PowerShell in this folder:
+Open `Otaku Millionaire Hot Seat.slnx` in Visual Studio, choose **Release** and build. The `.slnx`
+solution file needs a recent Visual Studio 2022 (version 17.13 or later); with an older version open
+`Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj` instead, or use the command below.
+From a Developer PowerShell in this folder:
 
 ```powershell
 msbuild "Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj" /p:Configuration=Release
@@ -35,17 +37,55 @@ program of under 1 MB:
 msbuild "Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj" /p:Configuration=Debug /p:EmbedAudio=false
 ```
 
+### Building the setup program
+
+`OMHS Setup File.iss` is an Inno Setup script that packs the program into an installer:
+
+1. Build the **Release** program first, with the command above.
+2. Compile `OMHS Setup File.iss` with Inno Setup. The script takes the program and its `.exe.config`
+   from `Otaku Millionaire Hot Seat\bin\CSharp\Release`.
+3. The installer is written to the `Release` folder next to the script, as
+   `Otaku Millionaire Hot Seat Setup.exe`. (Git ignores that folder.)
+
+Any `Otaku Millionaire Hot Seat Setup.exe` that was built before the script was changed to do this
+contains the old Visual Basic program, not this one. Do not hand such a file out: build a new one.
+
 ## Running a show
 
+**Keep the host's window out of sight of the players and the audience.** As soon as an answer is
+locked in, it shows whether that answer is right - before the answer is revealed. So do not let
+Windows duplicate (mirror) the displays, do not point a camera at the host's display and do not
+share the host's window in a video call: the room is shown the Player Screen and nothing else.
+
 1. **Import the fifteen question files** on the Welcome page (see below).
-2. Type the six players' names in line order if you like. Player 1 starts in the Hot Seat. Empty
-   names become "Player 1" to "Player 6".
+2. Type the six players' names in line order. Player 1 starts in the Hot Seat. The game always has
+   six players: a seat whose name is left empty is not left out but is played as "Player 1" to
+   "Player 6", by its place in the line.
 3. Click **Start The Show**. With a second display connected, the Player Screen opens there, full
-   screen. With one display it opens as a normal window behind the host's window; the
-   **Player Screen** menu shows or hides it, switches full screen (F11) and moves it to the next
-   display. On the Player Screen itself, F11 or a double click switches full screen and Esc leaves
-   it. Its close box only hides it, so it cannot be lost during a show; it never takes the keyboard
-   away from the host's window.
+   screen (the host's window opens on the main display when the program starts). If the projector
+   or TV is the display Windows calls the main display, the host's window opens in front of the
+   room: drag it to your own display **before** you click Start The Show. With two or more displays
+   the last line of the bar on the Welcome page says so: "When the show starts, the Player Screen
+   opens full screen on display 2. This window is on display 1: if the room can see it here, drag
+   it to the other display before you click Start The Show." With one display
+   the Player Screen opens as a normal window behind the host's window; the **Player Screen** menu shows or hides it,
+   switches full screen (F11) and moves it to the next display. Outside a show, F11 or a double
+   click on the Player Screen itself switches full screen and Esc leaves it. Its close box only
+   hides it, so it cannot be lost during a show; it never takes the keyboard away from the host's
+   window. During a show the last line of the bar at the bottom says where the Player Screen is:
+   - With two or more displays: "Player Screen is on display 2." The full-screen Player Screen then
+     keeps its display until **New Game** or the end of the program. The host's window, dropped on
+     that display, goes behind it and is put back on its own display. A click on the Player Screen
+     does nothing, and neither a double click nor Esc takes it out of full screen; F11 and
+     **Player Screen > Full Screen** still do. Help and About can still be moved onto that display;
+     the bar then warns, in yellow, that the window is covering the Player Screen. To swap the
+     displays in a show, choose **Player Screen > Move To Next Display** first and then drag the
+     host's window.
+   - With one display (a laptop that duplicates its picture to a projector counts as one), in
+     yellow, for the whole show: "One display only: the Player Screen is open behind this window.
+     Everything on this window, the right and wrong marks included, is what the room sees if this
+     display is shown to it." A show cannot be run properly that way: connect a second display and
+     set Windows to **Extend**.
 4. The large button always carries out the next step and its caption says what that step is. The bar
    at the bottom explains the step and shows who is in the Hot Seat, who is waiting and who is out.
 5. During a question, click the choice the player gives as their final answer, or the picture of the
@@ -55,13 +95,76 @@ msbuild "Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj" /p:Config
    does not show the correct answer before an answer is locked in. An answer or a lifeline the
    player called before the clock ran out can still be clicked after it has - until the time-out is
    revealed or the Pass is used, and on question 10 a lifeline only until the break. After such an
-   Ask a Friend, Double Dip or Ask the Audience the clock restarts at 15 seconds.
+   Ask a Friend, Double Dip or Ask the Audience the clock restarts at 15 seconds. A click on
+   **Trust the Computer** asks "Use Trust the Computer?" first (No is under Enter), because the
+   answer the computer locks in cannot be changed. The clock runs on while the question is open.
 6. Instead of clicking the large button you can press **Enter** or the **space bar**: the keyboard
    stays on that button for the whole show. A double click, or a key that is held down, counts once.
    The last page is the exception: **End Game** closes the program, so it takes a click (or the Tab
    key and then Enter) - one Enter too many cannot take the winnings off the screen.
 
 **Help > How To Run The Show** in the program has the same steps in more detail.
+
+### Taking a step back
+
+**File > Undo Last Step...** takes the show back to just before the last of these: a lifeline was
+used, an answer was revealed (also the first answer of a Double Dip, and a time-out), or the Second
+Chance was taken. It asks first and names the step ("The show goes back to just before the answer to
+Question 7 was revealed."); No is under Enter.
+
+- Both screens, the players, the money tree, the lifelines and the record of the show are as they
+  were at that moment - also when the show has moved on since: an undo on question 7, before
+  anything was done there, goes back to just before the reveal of question 6.
+- It takes back one step, once. The step before it cannot be taken back, and an undo cannot be
+  undone. Other steps (showing a question, entering audience votes, moving on) are not steps to go
+  back to. The entry is grey before the show, on the Winnings page and when there is nothing to
+  take back.
+- Every sound stops and none is played again; the bar begins with "Step undone."
+- The clock comes back stopped at the time it showed. If it was counting down, the large button
+  reads **Restart Clock**: the clock restarts at the 15-second mark at or above that time (17.5
+  restarts at 30). A clock that stands exactly on a mark had just been started or restarted and gets
+  that same time again: 15.0 restarts at 15, not at 30. The answer or the lifeline the player asked for can be clicked without restarting it.
+- Trust the Computer, undone and used again on the same question, locks in the same choice as
+  before: an undo cannot be used to make the computer choose again.
+
+### If the show is interrupted
+
+After every step the program writes the show down in
+`%LOCALAPPDATA%\Otaku Millionaire Hot Seat\Show in progress.txt`, so that a crash or a power cut
+does not end it. That file holds the fifteen questions **with their answers**, the six names and how
+the game stands, in plain text: keep it as private as the question files. It is removed when the
+Winnings page is reached, and when a show is ended with **File > New Game...** or by closing the
+program (after the question "A show is in progress" is answered Yes).
+
+When the program is started again (with or without question files handed to it), it asks "A show was
+interrupted at Question 7 (date and time). Resume it?" - or "before Question 6" when the show stood
+on the opening or a money tree page. Yes is under Enter.
+
+- **Yes** brings both screens up at the last step that was written down, and the bar begins with
+  "Show resumed." The clock is stopped: if it was counting down, **Restart Clock** restarts it at
+  the 15-second mark at or above the time it shows, as after Undo Last Step. Music that was playing is not started again.
+  Nothing can be undone until the next lifeline or reveal.
+- **No** keeps the file, with its answers. **File > Resume Interrupted Show...** offers the show
+  again for as long as no show is running; starting a new show replaces the file.
+- Starting a new show removes the saved one for good. When the question "Resume it?" was not
+  answered since the program was started (for example because question files were handed to a copy
+  of the program that was already open), **Start The Show** asks first: "A show that was
+  interrupted at Question 7 (date and time) is still saved. Starting a new show discards it ...
+  Start the new show?" No is under Enter and leaves everything as it is.
+- A file that is damaged, cut short or was changed by hand is not resumed. The program says so once
+  and sets it aside as `Show in progress (unreadable).txt` in the same folder. That copy still
+  holds the questions **with their answers**. It is removed whenever `Show in progress.txt` is
+  removed (a new show is started, the Winnings page is reached, a show is ended by New Game or by
+  closing the program); until then, delete it yourself if the computer is shared.
+
+### The results file
+
+When the Winnings page is reached, the result of the show is added to the end of
+`%LOCALAPPDATA%\Otaku Millionaire Hot Seat\Results.txt`: when the show ended, the six names, one
+line for each question that was played (who used which lifeline, who passed to whom, who answered
+correctly, answered wrong or ran out of time), whether the Second Chance was offered and taken, the
+result as the Winnings page words it, the prize and the winner. It holds no question and no answer.
+Earlier results stay in the file. A show that is ended before the Winnings page is not recorded.
 
 ## Importing the fifteen question files
 
@@ -76,7 +179,9 @@ Each question is one plain text file. Any of these brings the files in:
 
 **Which file becomes which question.** Put the number of the question in every name, in the same way
 in all of them: `Question 01.txt` ... `Question 15.txt`, `Anime Quiz 01.txt` ... `Anime Quiz 15.txt`
-or `01 - Naruto.txt`, `02 - Bleach.txt` and so on. A number after the word "Question" or "Q" comes
+or `01 - Naruto.txt`, `02 - Bleach.txt` and so on. Write the number in digits, 01 to 15 (or 1 to 15):
+Roman numerals (`Question IV`), number words (`Question Four`) and kanji numerals (`第四問`) are not
+read as numbers, and such a file is treated as a file without a number. A number after the word "Question" or "Q" comes
 first: `Question 3 v2.txt`, `Q[3].txt` and `Question 03 - Persona 5.txt` are all question 3. Among the
 files without that word, the number at the start of the name counts if at least half of them begin
 with a number of their own (`4 - Final Fantasy 7.txt` next to `5 - Bleach.txt` is question 4);
@@ -101,7 +206,13 @@ The line under the list speaks of the files that were not simply put in their pl
 left out and why, which file of the list was replaced, where a file without a number went, that the
 files were taken in the order of their names, or that a number in a name was not taken for the
 question number. It does not mention every such file, so look at the list itself: it shows which file
-each question has. Importing a few files only replaces the questions they are named for, and a file
+each question has. One thing is always said, at the end of that line, unless another sentence of the
+line already explains the file: which files were given their
+question only by a number that the name neither begins with nor has after "Question" or "Q" - for
+example "Persona 5.txt was taken for Question 5 because of the number in its name.", or, for several
+files, "Bleach 08.txt, Naruto 07.txt were each taken for the question whose number is in its name."
+(A set named `Anime Quiz 01.txt` ... `Anime Quiz 15.txt` gets this sentence too; it is then only a
+reminder to look at the list.) Importing a few files only replaces the questions they are named for, and a file
 that is already in the list is read again where it stands (in every row that holds it), whatever its
 name says - unless another of the chosen files is named for the question where it stands. Choosing
 fifteen or more replaces the whole list; a question none of them is for is then left empty. Rows can
@@ -109,8 +220,20 @@ be moved up and down, replaced and removed.
 
 **Start The Show** can be clicked once every question has a usable file. At that moment the files are
 read once more, so a file that was corrected after the import is played as it is now; if a file has
-become unusable, the show does not start and the row says why. (A file that has been deleted or
-cannot be opened at that moment is played as it was imported.)
+become unusable, the show does not start and the row says why.
+
+Before the show starts the program asks once (**Yes** / **No**, No is under Enter) when there is
+something the host should know:
+
+- "The file of Question 7 could not be read again. The copy imported earlier will be used." - the
+  file has been deleted or cannot be opened at that moment, so the question is played as it was
+  imported.
+- "Questions 5 and 6 are the same question." - two rows hold the same file, or two files with the
+  same question text and the same four choices (capitals, extra blanks, line breaks and the order of
+  the choices make no difference). The list already shows this before the click: two different
+  files with the same question are both marked **Ready - check**, and the remarks name them.
+
+The question ends with "Start the show anyway?". Yes starts the show; No leaves the page as it is.
 
 The page shows only each file's name, its topic and whether it can be used - never the question or
 its answer - so the list can be on screen while people are in the room.
@@ -148,7 +271,9 @@ Line 9 is read the way people write it: `B`, `b.`, `(B)`, `Choice B`, `Answer: B
 read like the plain one. A sign that belongs to the answer stays with it: with the choices 5 and -5,
 `Answer -5` means -5. After a word such as `Answer`, a dash directly before a number is always read
 as part of the number, so with the choices 5, 10, 15 and 20 write `Answer: 5` or `Answer - 5`;
-`Answer -5` is refused there.
+`Answer -5` is refused there. The same holds after a letter: `A -5` (letter, blank, dash directly
+before the number) is the text "A -5" with a minus sign, not choice A with the text 5. For that,
+write `A - 5`, `A: 5` or `A-5`.
 
 Line 9 is also refused when it does not say which choice is meant:
 
@@ -238,9 +363,17 @@ this (the original Visual Basic program was the tie-breaker wherever it settles 
 ## Sounds
 
 The 82 sounds of the original program are built in. To replace one without rebuilding, put a WAV file
-with the same name into a folder called `Sounds` next to the program (a file there that is not a
-real WAV file is ignored and the built-in sound plays). **Sound > Mute** silences the program;
-**Stop Sound** stops what is playing.
+with the same name into a folder called `Sounds` next to the program. The file must be a plain
+(uncompressed, PCM) WAV file. Any other file there - a compressed WAV file such as ADPCM, an MP3 that
+was given the name `.wav`, an empty or cut-off file, a file that cannot be opened - is passed over
+and the built-in sound plays. **Sound > Mute** silences the program; **Stop Sound** stops what is
+playing.
+
+When something is wrong with the sounds, the Welcome page says so in yellow in the last line of the
+bar at the bottom, before the show: that this copy of the program has no sounds and the show will
+run silently (the build with `/p:EmbedAudio=false` always says this), that some of the show's sounds
+are missing, or which files in the `Sounds` folder cannot be played. It is checked again each time
+the window comes to the front, so a file that was put right shows at once.
 
 Everything else that computer plays comes out of the same loudspeakers. Before a show, keep Windows'
 own sounds out of them: in **Settings > System > Sound > More sound settings**, on the **Sounds** tab,
@@ -263,8 +396,10 @@ To check the built-in sounds without opening the game:
 ```
 
 The report is written to the file that is named, and the number that is printed is the program's
-exit code: 0 when every sound is there, 1 when sounds are missing, and 2 when no report could be
-written. (`| Out-Null` makes PowerShell wait until the program has ended; without it there is no exit
+exit code: 0 when every sound is there, 1 when sounds are missing or a file in the `Sounds` folder
+cannot be used, and 2 when no report could be written. The report lists the files in the `Sounds`
+folder that are not used, each with the reason (for example "it is not a WAV file, or it is empty or
+cut off"). (`| Out-Null` makes PowerShell wait until the program has ended; without it there is no exit
 code to show.)
 
 ## If something goes wrong
@@ -272,7 +407,11 @@ code to show.)
 The program keeps running if a screen update fails, tells the host once, and writes the details to
 `%LOCALAPPDATA%\Otaku Millionaire Hot Seat\Problems.log`. A fault in measuring or drawing a single
 text is only written to that file, once for each kind of fault and without a message, and the text is
-shown as well as it can be. Only one copy of the program runs at a time; starting it again brings the
+shown as well as it can be. The same goes for a sound that is missing or cannot be played, and for a
+show or a result that could not be written down. Each different problem is written to the file once
+in a run of the program, with the time it first happened, however often it comes back. When the file
+grows past 512 KB it is renamed `Problems.old.log` (in place of an older file of that name) and a new
+`Problems.log` is started. Only one copy of the program runs at a time; starting it again brings the
 host's window of the running copy to the front and hands it any question files the new start was
 given (they are not taken while a show is running there or its result is still on screen: choose
 **File > New Game...** there first).
@@ -280,7 +419,8 @@ given (they are not taken while a show is running there or its result is still o
 ## Tests
 
 `Otaku Millionaire Hot Seat.Tests` is a small console program that checks the rules, the order of the
-show, the reading and sorting of question files and the handling of sound files:
+show, the reading and sorting of question files and the handling of sound files (271 tests; none
+opens a window or plays a sound):
 
 ```powershell
 msbuild "Otaku Millionaire Hot Seat.Tests\Otaku Millionaire Hot Seat.Tests.csproj"

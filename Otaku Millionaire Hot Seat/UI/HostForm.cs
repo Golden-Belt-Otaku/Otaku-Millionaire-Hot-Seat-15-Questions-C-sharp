@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -26,9 +27,17 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         private const string CloseQuestion = "A show is in progress. Close the program anyway?";
         private const string NewGameQuestion = "A show is in progress. Stop it and go back to the Welcome page?";
+        private const string UndoQuestion = "Undo the last step?";
+        private const string UnreadableShow =
+            "A show was interrupted, but the file it was saved in cannot be read, so the show cannot be resumed.";
+        private const string SetAsideNote =
+            "It still holds the questions with their answers. It is removed when the next show is started.";
 
         /// <summary>The show is moved on this often, in milliseconds.</summary>
         private const int TickMilliseconds = 30;
+
+        /// <summary>After this many ticks of the show's timer the displays are looked at again (see <see cref="WatchShowWindows"/>).</summary>
+        private const int WatchEveryTicks = 16;
 
         /// <summary>Size of the menu and bar texts in points.</summary>
         private const float SmallPoints = 9f;
@@ -75,6 +84,20 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private ToolStripMenuItem _fullScreenItem;
         private ToolStripMenuItem _nextDisplayItem;
         private ToolStripMenuItem _muteItem;
+        private ToolStripMenuItem _resumeItem;
+        private ToolStripMenuItem _undoItem;
+
+        /// <summary>Where the show in progress and the results are kept; null keeps nothing (see <see cref="KeepShowsIn"/>).</summary>
+        private ShowStore _store;
+
+        /// <summary>True once the results of the show that is running have been written down.</summary>
+        private bool _resultsWritten;
+
+        /// <summary>True when the host has agreed to end the show by closing the program.</summary>
+        private bool _showEndedByClosing;
+
+        /// <summary>True when an interrupted show is to be offered as soon as the window is open.</summary>
+        private bool _offerShowAtStart;
 
         private ShowController _controller;
         private HostPage _current;
@@ -96,6 +119,26 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private string _lineUpOut;
         private AboutForm _about;
         private HelpDialog _help;
+
+        /// <summary>What the Welcome page's bar says about the sounds (see <see cref="CheckSounds"/>); empty when all is well.</summary>
+        private string _soundsNotice = string.Empty;
+
+        /// <summary>
+        /// The display this window belongs on while a show runs (the name Windows has for it), and its
+        /// place there at normal size: where it is sent back to when it strays onto the display the
+        /// full-screen Player Screen has to itself (see <see cref="WatchDisplays"/>). Null before a show.
+        /// </summary>
+        private string _homeDisplay;
+        private Rectangle _homeBounds;
+
+        /// <summary>True while the host is dragging this window or its border with the mouse.</summary>
+        private bool _beingMoved;
+
+        /// <summary>True once the host has answered No to "Resume it?" in this run: a new show may then replace the saved one unasked.</summary>
+        private bool _resumeDeclined;
+
+        /// <summary>Counts the ticks of the show's timer up to the next look at the displays.</summary>
+        private int _ticksSinceWatch;
 
         /// <summary>Creates the host's window. It starts on the Welcome page, with no show running.</summary>
         /// <param name="audio">Where the sounds of the show are played; null plays nothing.</param>
@@ -137,9 +180,12 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             _winnings.EndGameRequested += OnEndGameRequested;
 
             _playerScreen = new PlayerScreenForm();
+            _playerScreen.HostWindow = this;
+            _playerScreen.HoldsDisplay = PlayerScreenHoldsDisplay;
             _playerScreen.VisibleChanged += OnPlayerScreenChanged;
             _playerScreen.FullScreenChanged += OnPlayerScreenChanged;
             _playerScreen.Resize += OnPlayerScreenChanged;
+            _playerScreen.CoveredByChanged += OnPlayerScreenChanged;
 
             _timer = new Timer { Interval = TickMilliseconds };
             _timer.Tick += OnTick;
@@ -152,6 +198,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             ApplyDpi();
+            CheckSounds();
             RenderShow();
             ApplyStartBounds();
             ApplyMinimumSize();
@@ -225,6 +272,38 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         internal Func<string, bool> AnswerQuestion { get; set; }
 
         /// <summary>
+        /// Takes the window's messages ("... the show cannot be resumed.") in place of the message box.
+        /// For programs that drive the window without a person; null (the default) tells the host.
+        /// </summary>
+        internal Action<string> TellHost { get; set; }
+
+        /// <summary>
+        /// Has the show written to this folder after every step, so that it can be resumed when the
+        /// program was closed in the middle of it, and the result of every finished show added to the
+        /// results file there. Until this is called nothing is written (the preview program never calls it).
+        /// </summary>
+        internal void KeepShowsIn(string folder)
+        {
+            _store = string.IsNullOrWhiteSpace(folder) ? null : new ShowStore(folder);
+        }
+
+        /// <summary>
+        /// Asks the host, as soon as the window is open, whether a show that was interrupted is to be
+        /// resumed. Does nothing when no show was interrupted.
+        /// </summary>
+        internal void OfferInterruptedShowAtStart()
+        {
+            if (_shown)
+            {
+                OfferInterruptedShow();
+            }
+            else
+            {
+                _offerShowAtStart = true;
+            }
+        }
+
+        /// <summary>
         /// Starts a show with these questions and names: the Welcome page's "Start The Show" does this.
         /// Returns false, and says why in the bar, when the questions cannot make a game.
         /// </summary>
@@ -245,8 +324,54 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 return false;
             }
 
+            // A show that was interrupted earlier and not resumed gives way to the new one - when the
+            // host has heard of it in this run of the program, or agrees now.
+            if (_store != null)
+            {
+                if (!MayDiscardSavedShow())
+                {
+                    _bar.SetTexts(
+                        "The new show was not started: the interrupted show is still saved.",
+                        "File > Resume Interrupted Show... carries it on. To start a new show instead, click Start The Show again and answer Yes.");
+                    return false;
+                }
+
+                _store.Delete();
+            }
+
             StartGame(controller);
             return true;
+        }
+
+        /// <summary>
+        /// A new show is about to take the place of one that was interrupted and is still saved. The
+        /// host is asked first ("No" under Enter), unless the question whether to resume it was already
+        /// answered No in this run of the program. True when the new show may start. A saved show that
+        /// cannot be read, or that cannot be looked at now, holds nothing up.
+        /// </summary>
+        private bool MayDiscardSavedShow()
+        {
+            ShowStore store = _store;
+            if (store == null || _resumeDeclined)
+            {
+                return true;
+            }
+
+            SavedShow saved;
+            try
+            {
+                if (store.Read(out saved) != SavedShowFound.Readable || saved == null)
+                {
+                    return true;
+                }
+            }
+            catch (Exception problem)
+            {
+                ShowStore.Report(problem);
+                return true;
+            }
+
+            return Ask(HostNotices.DiscardSavedShowQuestion(saved.Where, saved.SavedAt.ToString("g")));
         }
 
         /// <summary>
@@ -262,6 +387,8 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
             DropController();
             _reportedProblems.Clear();
+            _resultsWritten = false;
+            _resumeDeclined = false;
             _controller = controller;
             foreach (HostPage page in _allPages)
             {
@@ -269,7 +396,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             controller.Changed += OnShowChanged;
+            controller.StepTaken += OnShowStepTaken;
+            KeepShow(controller);
             _timer.Start();
+
+            // Where this window is now is where it belongs for the show: the Player Screen takes
+            // another display, when there is one, and keeps it to itself.
+            NoteHome();
             PlacePlayerScreenForShow();
 
             // The bar takes its height for the show, and the page above it its size, right after the
@@ -278,6 +411,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             _drawingHeld = true;
             try
             {
+                WatchShowWindows();
                 RenderShow();
                 ReserveBarRoom(controller);
             }
@@ -328,6 +462,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 _filesToImport = null;
                 ImportNow(files);
             }
+
+            if (_offerShowAtStart)
+            {
+                // Asked when the window has been drawn, so that the question stands in front of it.
+                _offerShowAtStart = false;
+                BeginInvoke(new Action(OfferInterruptedShow));
+            }
         }
 
         protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -363,12 +504,22 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             {
                 e.Cancel = true;
             }
+            else
+            {
+                _showEndedByClosing = true;
+            }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _timer.Stop();
             StopSound();
+            if (_showEndedByClosing && _store != null)
+            {
+                // The host ended the show: it is not offered again at the next start.
+                _store.Delete();
+            }
+
             DropController();
             CloseHelpers();
             if (!_playerScreen.IsDisposed)
@@ -394,6 +545,8 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 _playerScreen.VisibleChanged -= OnPlayerScreenChanged;
                 _playerScreen.FullScreenChanged -= OnPlayerScreenChanged;
                 _playerScreen.Resize -= OnPlayerScreenChanged;
+                _playerScreen.CoveredByChanged -= OnPlayerScreenChanged;
+                _playerScreen.HoldsDisplay = null;
                 if (!_playerScreen.IsDisposed)
                 {
                     _playerScreen.ClosingAllowed = true;
@@ -437,6 +590,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             {
                 controller.Tick();
             }
+
+            // About twice a second: where the windows are and what the bar says of it (a display can
+            // come or go, and a window can be moved, without this window being told).
+            if (++_ticksSinceWatch >= WatchEveryTicks)
+            {
+                WatchShowWindows();
+            }
         }
 
         /// <summary>
@@ -454,6 +614,108 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             if (ReferenceEquals(sender, _controller))
             {
                 RenderShow();
+            }
+        }
+
+        private void OnShowStepTaken(object sender, EventArgs e)
+        {
+            if (ReferenceEquals(sender, _controller))
+            {
+                KeepShow(_controller);
+            }
+        }
+
+        /// <summary>
+        /// Writes the show down as it stands after a step, so that it can be resumed. Once the winnings
+        /// are shown the result is added to the results file instead, and the file of the show in
+        /// progress is taken away. Nothing that goes wrong here reaches the show: it goes to the log.
+        /// </summary>
+        private void KeepShow(ShowController controller)
+        {
+            ShowStore store = _store;
+            if (store == null || controller == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (controller.Phase != ShowPhase.Winnings)
+                {
+                    store.Save(controller.Capture());
+                }
+                else if (!_resultsWritten)
+                {
+                    _resultsWritten = true;
+                    store.AppendResults(controller.ResultsRecord(DateTime.Now));
+                    store.Delete();
+                }
+            }
+            catch (Exception problem)
+            {
+                ShowStore.Report(problem);
+            }
+        }
+
+        /// <summary>
+        /// Looks for a show that was interrupted and asks whether it is to be resumed. "Yes" brings both
+        /// screens up where the show stood, with the clock stopped. "No" leaves the file where it is: the
+        /// File menu offers the show again until a new show is started. A file that cannot be read is
+        /// spoken of once and set aside.
+        /// </summary>
+        private void OfferInterruptedShow()
+        {
+            ShowStore store = _store;
+            if (store == null || _disposed || ShowInProgress)
+            {
+                return;
+            }
+
+            try
+            {
+                SavedShow saved;
+                SavedShowFound found = store.Read(out saved);
+                if (found == SavedShowFound.None)
+                {
+                    return;
+                }
+
+                if (found == SavedShowFound.Unreadable)
+                {
+                    Tell(UnreadableShow + "\r\n\r\nThe file was set aside as:\r\n" + store.UnreadablePath
+                         + "\r\n\r\n" + SetAsideNote);
+                    return;
+                }
+
+                string question = "A show was interrupted " + saved.Where + " ("
+                                  + saved.SavedAt.ToString("g") + "). Resume it?";
+                if (!Ask(question, true))
+                {
+                    // The host knows of the saved show and does not want it now: a new show may
+                    // take its place without another question.
+                    _resumeDeclined = true;
+                    return;
+                }
+
+                if (_disposed || ShowInProgress)
+                {
+                    return;
+                }
+
+                ShowController controller = ShowController.Resume(saved, _audio);
+                if (controller == null)
+                {
+                    Tell(UnreadableShow);
+                    return;
+                }
+
+                StopSound();
+                StartGame(controller);
+            }
+            catch (Exception problem)
+            {
+                // The program starts without the old show rather than not at all.
+                ShowStore.Report(problem);
             }
         }
 
@@ -541,6 +803,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 RenderPlayerScreen(_logoView);
                 SetTitle(WelcomeTitle);
                 _bar.SetTexts(WelcomeHint, WelcomeNote);
+                UpdateNotice();
                 return;
             }
 
@@ -648,6 +911,36 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         {
             base.OnActivated(e);
             SettleKeyboard();
+            if (_controller == null && !_disposed)
+            {
+                // The host may have been in the Sounds folder meanwhile.
+                CheckSounds();
+                UpdateNotice();
+            }
+        }
+
+        /// <summary>The host has taken hold of the window or its border with the mouse.</summary>
+        protected override void OnResizeBegin(EventArgs e)
+        {
+            _beingMoved = true;
+            base.OnResizeBegin(e);
+        }
+
+        /// <summary>The host has let go of the window: it is where the host wants it, or it has strayed (see <see cref="WatchDisplays"/>).</summary>
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            _beingMoved = false;
+            base.OnResizeEnd(e);
+            if (_controller != null)
+            {
+                WatchShowWindows();
+            }
+            else if (!_disposed)
+            {
+                // Before the show the bar says which display the Player Screen will take: that
+                // depends on where this window has just been put.
+                UpdateNotice();
+            }
         }
 
         /// <inheritdoc />
@@ -883,6 +1176,11 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             {
                 string name = player.Name ?? string.Empty;
                 hints.Add(ShowController.TimeUpHint(name));
+
+                // The hint for a clock that waits after "Undo Last Step" or in a resumed show, with the
+                // short note that stands in front of it then. (In front of one of the longest hints
+                // the note can, in a narrow window, take the bar one line higher until the next step.)
+                hints.Add(ShowController.HeldClockHint(name));
                 if (first)
                 {
                     // The first of the line sits in the Hot Seat when the show starts.
@@ -914,7 +1212,10 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             controller.Changed -= OnShowChanged;
+            controller.StepTaken -= OnShowStepTaken;
             _controller = null;
+            _homeDisplay = null;
+            _homeBounds = Rectangle.Empty;
             foreach (HostPage page in _allPages)
             {
                 page.Controller = null;
@@ -946,9 +1247,16 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             var menu = new MenuStrip();
 
             var file = new ToolStripMenuItem("File");
+            _resumeItem = MenuItem("Resume Interrupted Show...", OnResumeClick);
+            _undoItem = MenuItem("Undo Last Step...", OnUndoClick);
             file.DropDownItems.Add(MenuItem("New Game...", OnNewGameClick));
+            file.DropDownItems.Add(_resumeItem);
+            file.DropDownItems.Add(new ToolStripSeparator());
+            file.DropDownItems.Add(_undoItem);
             file.DropDownItems.Add(new ToolStripSeparator());
             file.DropDownItems.Add(MenuItem("Exit", OnExitClick));
+            file.DropDownOpening += OnFileMenuOpening;
+            UpdateFileMenu();
 
             var player = new ToolStripMenuItem("Player Screen");
             _showPlayerScreenItem = MenuItem("Show Player Screen", OnShowPlayerScreenClick);
@@ -1002,17 +1310,73 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             return item;
         }
 
-        private void OnNewGameClick(object sender, EventArgs e)
+        private void OnFileMenuOpening(object sender, EventArgs e)
         {
-            if (ShowInProgress && !Ask(NewGameQuestion))
+            UpdateFileMenu();
+        }
+
+        /// <summary>
+        /// "Undo Last Step" can be chosen while a show runs that has a step to take back - not before
+        /// the show, and not once the winnings are shown. "Resume Interrupted Show" can be chosen while
+        /// no show runs and the file of an interrupted one is there.
+        /// </summary>
+        private void UpdateFileMenu()
+        {
+            ShowController controller = _controller;
+            _undoItem.Enabled = controller != null && controller.CanUndo;
+            _resumeItem.Enabled = !ShowInProgress && _store != null && _store.HasShow;
+        }
+
+        private void OnResumeClick(object sender, EventArgs e)
+        {
+            OfferInterruptedShow();
+        }
+
+        private void OnUndoClick(object sender, EventArgs e)
+        {
+            ShowController controller = _controller;
+            if (controller == null || !controller.CanUndo)
             {
                 return;
+            }
+
+            string question = UndoQuestion + "\r\n\r\nThe show goes back to just before "
+                              + controller.UndoDescription + ". Every sound is stopped.";
+            if (!Ask(question) || !ReferenceEquals(controller, _controller))
+            {
+                return;
+            }
+
+            try
+            {
+                controller.Undo();
+            }
+            catch (Exception problem)
+            {
+                _problems.Add(problem);
+                ReportProblems();
+            }
+        }
+
+        private void OnNewGameClick(object sender, EventArgs e)
+        {
+            bool running = ShowInProgress;
+            if (running && !Ask(NewGameQuestion))
+            {
+                return;
+            }
+
+            if (running && _store != null)
+            {
+                // The host ended the show: it is not offered again at the next start.
+                _store.Delete();
             }
 
             _timer.Stop();
             StopSound();
             DropController();
             _reportedProblems.Clear();
+            CheckSounds();
             _drawingHeld = true;
             try
             {
@@ -1050,6 +1414,10 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
             _playerScreenWasOnScreen = onScreen;
             UpdatePlayerMenu();
+            if (_controller != null && !_disposed)
+            {
+                WatchShowWindows();
+            }
         }
 
         private void UpdatePlayerMenu()
@@ -1121,6 +1489,10 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
 
             UpdatePlayerMenu();
+            if (_controller != null)
+            {
+                WatchShowWindows();
+            }
         }
 
         private void OnSoundMenuOpening(object sender, EventArgs e)
@@ -1207,6 +1579,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         private bool Ask(string question)
         {
+            return Ask(question, false);
+        }
+
+        /// <param name="question">The question, to be answered with Yes or No.</param>
+        /// <param name="yesFirst">True when "Yes" is the button under Enter and Space; otherwise "No" is.</param>
+        private bool Ask(string question, bool yesFirst)
+        {
             Func<string, bool> answer = AnswerQuestion;
             bool yes = answer != null
                 ? answer(question)
@@ -1216,12 +1595,27 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                       ProgramName,
                       MessageBoxButtons.YesNo,
                       MessageBoxIcon.Question,
-                      MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                      yesFirst ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2) == DialogResult.Yes;
 
             // After "No" the show is still there, with its main button under the keyboard: the key
             // or the click that answered, made twice, must not go on to the page behind the question.
             HoldBackPresses();
             return yes;
+        }
+
+        private void Tell(string message)
+        {
+            Action<string> tell = TellHost;
+            if (tell != null)
+            {
+                tell(message);
+            }
+            else
+            {
+                MessageBox.Show(this, message, ProgramName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+
+            HoldBackPresses();
         }
 
         /// <summary>
@@ -1375,6 +1769,312 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             }
         }
 
+        // ================================================================== the displays during a show
+
+        /// <summary>
+        /// Looks where the two windows are and brings the lasting line of the bar up to date. Nothing
+        /// that goes wrong here reaches the show: it goes to the log.
+        /// </summary>
+        private void WatchShowWindows()
+        {
+            _ticksSinceWatch = 0;
+            try
+            {
+                WatchDisplays();
+                UpdateNotice();
+            }
+            catch (Exception problem)
+            {
+                ShowStore.Report(problem);
+            }
+        }
+
+        /// <summary>
+        /// The lasting line of the bar. Before a show: what is wrong with the sounds, if anything.
+        /// During a show: where the Player Screen is - with one display, that it lies behind this
+        /// window and that this window is all the room would see.
+        /// </summary>
+        private void UpdateNotice()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_controller == null)
+            {
+                // What is wrong with the sounds comes first; otherwise, with two or more displays,
+                // which of them the Player Screen will take.
+                if (!string.IsNullOrEmpty(_soundsNotice))
+                {
+                    _bar.SetNotice(_soundsNotice, true);
+                }
+                else
+                {
+                    _bar.SetNotice(StartDisplayNotice(), false);
+                }
+
+                return;
+            }
+
+            Screen[] screens = Screen.AllScreens;
+            bool onScreen = PlayerScreenOnScreen;
+            bool fullScreen = onScreen && _playerScreen.FullScreen;
+            int number = 0;
+            bool shares = false;
+            string coveredBy = null;
+            if (screens.Length > 1 && onScreen)
+            {
+                Screen players = Screen.FromControl(_playerScreen);
+                number = HostNotices.DisplayNumber(players.DeviceName, Array.IndexOf(screens, players));
+                shares = players.Equals(DisplayOfThisWindow());
+                Form cover = _playerScreen.CoveredBy;
+                if (cover != null && !cover.IsDisposed)
+                {
+                    coveredBy = cover.Text ?? string.Empty;
+                }
+            }
+
+            string line = HostNotices.DisplayLine(true, screens.Length, onScreen, number, fullScreen, shares, coveredBy);
+            bool asItShouldBe = screens.Length > 1 && fullScreen && !shares && coveredBy == null;
+            _bar.SetNotice(line, !asItShouldBe);
+        }
+
+        /// <summary>
+        /// The line of the Welcome page's bar that says, with two or more displays, where the Player
+        /// Screen will open when the show starts (the display <see cref="PlacePlayerScreenForShow"/>
+        /// chooses). An empty string with one display, and when anything goes wrong here.
+        /// </summary>
+        private string StartDisplayNotice()
+        {
+            try
+            {
+                Screen[] screens = Screen.AllScreens;
+                if (screens.Length <= 1 || _playerScreen.IsDisposed)
+                {
+                    return string.Empty;
+                }
+
+                Screen own = DisplayOfThisWindow();
+                Screen target = null;
+                if (_playerScreen.Visible && !Screen.FromControl(_playerScreen).Equals(own))
+                {
+                    // A Player Screen the host already put on another display stays where it is.
+                    target = Screen.FromControl(_playerScreen);
+                }
+                else
+                {
+                    foreach (Screen screen in screens)
+                    {
+                        if (!screen.Equals(own))
+                        {
+                            target = screen;
+                            break;
+                        }
+                    }
+                }
+
+                if (target == null)
+                {
+                    return string.Empty;
+                }
+
+                return HostNotices.StartDisplayLine(
+                    screens.Length,
+                    HostNotices.DisplayNumber(target.DeviceName, Array.IndexOf(screens, target)),
+                    HostNotices.DisplayNumber(own.DeviceName, Array.IndexOf(screens, own)));
+            }
+            catch (Exception problem)
+            {
+                ShowStore.Report(problem);
+                return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Finds out, without loading or playing anything, whether the sounds the show calls for are
+        /// there and whether files in the Sounds folder cannot be played, and keeps what the Welcome
+        /// page's bar is to say about it.
+        /// </summary>
+        private void CheckSounds()
+        {
+            var player = _audio as AudioPlayer;
+            if (player == null)
+            {
+                // No sound was asked for (a preview program): nothing to say.
+                _soundsNotice = string.Empty;
+                return;
+            }
+
+            try
+            {
+                int calledFor = SoundNames.All.Count();
+                int missing = player.MissingShowSounds().Count;
+                List<string> unused = player.RejectedReplacements().Select(file => file.FileName).ToList();
+                _soundsNotice = HostNotices.SoundsNotice(missing, calledFor, unused);
+            }
+            catch (Exception problem)
+            {
+                // The program starts and the show runs whatever is the matter with the sounds.
+                _soundsNotice = string.Empty;
+                ShowStore.Report(problem);
+            }
+        }
+
+        /// <summary>The display this window is on; for a window put aside in the taskbar, the display it comes back to.</summary>
+        private Screen DisplayOfThisWindow()
+        {
+            if (!IsHandleCreated)
+            {
+                return Screen.FromRectangle(Bounds);
+            }
+
+            return WindowState == FormWindowState.Minimized
+                ? Screen.FromRectangle(RestoreBounds)
+                : Screen.FromControl(this);
+        }
+
+        /// <summary>Notes the display this window is on, and its place there, as where it belongs during the show.</summary>
+        private void NoteHome()
+        {
+            if (WindowState == FormWindowState.Minimized)
+            {
+                return;
+            }
+
+            _homeDisplay = DisplayOfThisWindow().DeviceName;
+            _homeBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        }
+
+        private static Screen DisplayNamed(Screen[] screens, string name)
+        {
+            foreach (Screen screen in screens)
+            {
+                if (name != null && string.Equals(screen.DeviceName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return screen;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Asked by the Player Screen: true while a show is on the screens and the Player Screen is on
+        /// a display other than the one this window belongs on. It then stays in front of this window
+        /// on its display, and takes no clicks.
+        /// </summary>
+        private bool PlayerScreenHoldsDisplay()
+        {
+            if (_controller == null || _disposed || _playerScreen.IsDisposed || _homeDisplay == null)
+            {
+                return false;
+            }
+
+            Screen[] screens = Screen.AllScreens;
+            return screens.Length > 1
+                   && DisplayNamed(screens, _homeDisplay) != null
+                   && !string.Equals(Screen.FromControl(_playerScreen).DeviceName, _homeDisplay, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// During a show the full-screen Player Screen keeps the display it has to itself, in front of
+        /// this window: what the audience sees must not be covered because this window was dropped
+        /// there. This window is then put back on the display it belongs on - where it stood there,
+        /// when that is known - so that the host always has it in reach. While it shares no display
+        /// with the Player Screen, where it stands is noted as where it belongs.
+        /// <para>
+        /// Nothing is moved while the host is still dragging the window; when there is only one
+        /// display; or when it is the Player Screen that has come onto this window's display (the
+        /// menu's "Move To Next Display", a projector that was unplugged): the Player Screen gives way
+        /// then, as it always did, and this window stays in front.
+        /// </para>
+        /// </summary>
+        private void WatchDisplays()
+        {
+            if (_controller == null || _disposed || _playerScreen.IsDisposed || !IsHandleCreated
+                || WindowState == FormWindowState.Minimized)
+            {
+                return;
+            }
+
+            Screen[] screens = Screen.AllScreens;
+            Screen players = screens.Length > 1 && PlayerScreenOnScreen && _playerScreen.FullScreen
+                ? Screen.FromControl(_playerScreen)
+                : null;
+            if (players == null || !PlayerScreenForm.SharesDisplay(Bounds, players.Bounds))
+            {
+                if (!_beingMoved)
+                {
+                    NoteHome();
+                }
+
+                return;
+            }
+
+            Screen home = DisplayNamed(screens, _homeDisplay);
+            if (home == null)
+            {
+                // The display this window belonged on is gone (a cable was pulled): it belongs on
+                // the one Windows put it on, unless that is the Player Screen's - then on the main
+                // display, or on any other.
+                home = Screen.FromControl(this);
+                if (home.Equals(players))
+                {
+                    home = Screen.PrimaryScreen != null && !Screen.PrimaryScreen.Equals(players)
+                        ? Screen.PrimaryScreen
+                        : screens.First(screen => !screen.Equals(players));
+                }
+
+                _homeDisplay = home.DeviceName;
+                _homeBounds = Rectangle.Empty;
+            }
+
+            if (home.Equals(players) || _beingMoved)
+            {
+                return;
+            }
+
+            bool maximized = WindowState == FormWindowState.Maximized;
+            Rectangle now = maximized ? RestoreBounds : Bounds;
+            Rectangle area = home.WorkingArea;
+            Rectangle target = !_homeBounds.IsEmpty
+                               && Screen.FromRectangle(_homeBounds).Equals(home)
+                               && !PlayerScreenForm.SharesDisplay(_homeBounds, players.Bounds)
+                ? _homeBounds
+                : PlayerScreenForm.MapBounds(now, Screen.FromRectangle(now).WorkingArea, area, MinimumSize);
+            if (PlayerScreenForm.SharesDisplay(target, players.Bounds))
+            {
+                // Wholly on its own display, then.
+                int width = Math.Min(target.Width, area.Width);
+                int height = Math.Min(target.Height, area.Height);
+                target = new Rectangle(
+                    Math.Max(area.Left, Math.Min(target.Left, area.Right - width)),
+                    Math.Max(area.Top, Math.Min(target.Top, area.Bottom - height)),
+                    width,
+                    height);
+            }
+
+            if (maximized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+
+            if (Bounds != target)
+            {
+                Bounds = target;
+            }
+
+            if (maximized)
+            {
+                WindowState = FormWindowState.Maximized;
+            }
+
+            // The window is where it was before: the click that let go of it there, made twice, must
+            // not press what now lies under the pointer.
+            HoldBackPresses();
+        }
+
         // ================================================================== size and scaling
 
         /// <summary>Makes the menu and bar fonts for the display the window is on: 9 point at any scaling.</summary>
@@ -1440,12 +2140,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// <summary>
         /// The size the window opens with: the page at its original 1264 x 681 (times the display's
         /// scaling) plus the menu and the bar, made smaller in proportion when the display has no room for
-        /// that, in the middle of the display.
+        /// that, in the middle of the main display.
         /// </summary>
         private void ApplyStartBounds()
         {
-            // Like any window that opens in the middle of the screen: on the display the mouse pointer is on.
-            Screen screen = IsHandleCreated ? Screen.FromControl(this) : Screen.FromPoint(Cursor.Position);
+            // On the main display, wherever the mouse pointer happens to be: the host finds the window
+            // on the same display at every start, and the Player Screen takes the other one.
+            Screen screen = IsHandleCreated ? Screen.FromControl(this) : Screen.PrimaryScreen ?? Screen.FromPoint(Cursor.Position);
             Rectangle area = screen.WorkingArea;
             float scale = DeviceDpi / 96f;
             Size frame = new Size(Width - ClientSize.Width, Height - ClientSize.Height);
@@ -1956,6 +2657,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         {
             private const int MostHintLines = 4;
             private const int MostLineUpLines = 3;
+            private const int MostNoticeLines = 3;
 
             private const TextFormatFlags Flags =
                 TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix
@@ -1963,6 +2665,9 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
             private string _hint = string.Empty;
             private string _lineUp = string.Empty;
+            private string _notice = string.Empty;
+            private bool _noticeIsWarning;
+            private int _noticeLines;
             private string _hintSample;
             private IList<string> _otherHintSamples;
             private string _lineUpSample;
@@ -2027,6 +2732,36 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 _lineUp = lineUp;
                 Arrange(false, ClientSize.Width);
                 Invalidate();
+            }
+
+            /// <summary>
+            /// The lasting line at the foot of the bar, which stays whatever the two texts above it
+            /// say: where the Player Screen is, or what is wrong with the sounds. An empty text takes
+            /// the line away. A warning stands on yellow.
+            /// </summary>
+            public void SetNotice(string notice, bool warning)
+            {
+                notice = notice ?? string.Empty;
+                if (string.Equals(notice, _notice, StringComparison.Ordinal) && warning == _noticeIsWarning)
+                {
+                    return;
+                }
+
+                _notice = notice;
+                _noticeIsWarning = warning;
+                Arrange(false, ClientSize.Width);
+                Invalidate();
+            }
+
+            /// <summary>The height of the lasting line with the gaps above and below it; 0 when there is none.</summary>
+            private int NoticeHeight
+            {
+                get { return _noticeLines == 0 ? 0 : _noticeLines * _regularLine + 2 * NoticeGap; }
+            }
+
+            private int NoticeGap
+            {
+                get { return Math.Max(1, _topGap / 2); }
             }
 
             /// <summary>
@@ -2143,7 +2878,28 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
                 int width = Math.Max(1, size.Width - 2 * _sideGap);
                 int top = 1 + _topGap;
-                int bottom = Math.Max(top, size.Height - _bottomGap);
+                int notice = NoticeHeight;
+                int bottom = Math.Max(top, size.Height - _bottomGap - notice);
+                if (notice > 0)
+                {
+                    Swatch warning = Palette.Of(ClockColor.Yellow);
+                    var band = new Rectangle(0, size.Height - notice, size.Width, notice);
+                    if (_noticeIsWarning)
+                    {
+                        using (var brush = new SolidBrush(warning.Back))
+                        {
+                            e.Graphics.FillRectangle(brush, band);
+                        }
+                    }
+
+                    TextRenderer.DrawText(
+                        e.Graphics,
+                        _notice,
+                        _regular,
+                        new Rectangle(_sideGap, band.Top + NoticeGap, width, _noticeLines * _regularLine),
+                        _noticeIsWarning ? warning.Fore : ForeColor,
+                        Flags | TextFormatFlags.EndEllipsis);
+                }
                 if (_hint.Length > 0)
                 {
                     int height = Math.Min(LinesFor(_hint, _bold, _boldLine, width), _hintLines) * _boldLine;
@@ -2206,8 +2962,13 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
                     _hintLines = Math.Min(hintLines, MostHintLines);
                     _lineUpLines = Math.Min(lineUpLines, MostLineUpLines);
+
+                    // The lasting line takes the room its text needs now: it changes seldom.
+                    _noticeLines = _notice.Length == 0
+                        ? 0
+                        : Math.Min(LinesFor(_notice, _regular, _regularLine, width), MostNoticeLines);
                     _arrangedWidth = clientWidth;
-                    int height = 1 + _topGap + _hintLines * _boldLine + _lineUpLines * _regularLine + _bottomGap;
+                    int height = 1 + _topGap + _hintLines * _boldLine + _lineUpLines * _regularLine + _bottomGap + NoticeHeight;
                     if (Height != height)
                     {
                         Height = height;
@@ -2248,11 +3009,18 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 "BEFORE THE SHOW\r\n"
                 + "\r\n"
                 + "1. Write fifteen question files, one for each question. \"Question files\" below says what goes in them.\r\n"
-                + "2. On the Welcome page click Import Question Files... and choose the fifteen files. Start The Show can be clicked when every question has a usable file.\r\n"
-                + "3. Type the players' names in line order if you like. Player 1 starts in the Hot Seat.\r\n"
-                + "4. Open the Player Screen from the Player Screen menu and move it to the projector or TV. F11 switches full screen on and off.\r\n"
+                + "2. On the Welcome page click Import Question Files... and choose the fifteen files. Start The Show can be clicked when every question has a usable file. If the last line of the bar at the bottom is yellow there, something is wrong with the sounds: it says what.\r\n"
+                + "3. Type the six players' names in line order. Player 1 starts in the Hot Seat. The game always has six players: a seat whose name is left empty is played as \"Player 1\" to \"Player 6\".\r\n"
+                + "4. Connect the projector or TV as a second display and set Windows to extend the desktop, not to duplicate it. The Player Screen then opens there, full screen, when the show starts. The Player Screen menu shows or hides it, switches full screen (F11) and moves it to the next display.\r\n"
                 + "5. Keep Windows' own sounds out of the loudspeakers: in Settings > System > Sound > More sound settings, on the Sounds tab, choose the sound scheme \"No Sounds\", and turn on Do not disturb under Settings > System > Notifications. In Windows 10: Settings > System > Sound > Sound Control Panel for the sound scheme, and Settings > System > Focus assist.\r\n"
-                + "6. Click Start The Show.\r\n"
+                + "6. Click Start The Show. The program asks first when a question file could not be read again (the copy imported earlier is then used) or when two questions are the same question. Yes starts the show; No leaves the page as it is.\r\n"
+                + "\r\n"
+                + "KEEP THIS WINDOW TO YOURSELF\r\n"
+                + "\r\n"
+                + "As soon as an answer is locked in, this window shows whether it is right, before the answer is revealed. The players and the audience must not see it: do not duplicate (mirror) the displays and do not share this window in a video call. The room is shown the Player Screen only.\r\n"
+                + "During a show the last line of the bar at the bottom says where the Player Screen is. With one display it warns, in yellow, that the Player Screen is behind this window and that this window is all the room would see.\r\n"
+                + "With two or more displays the full-screen Player Screen keeps its display during a show: this window, dropped there, is put back on its own display; a click on the Player Screen does nothing, and neither a double click nor Esc takes it out of full screen. F11 and Player Screen, Full Screen still do. To swap the displays, choose Player Screen, Move To Next Display first, then drag this window.\r\n"
+                + "This window opens on the display Windows calls the main display. If that is the projector or the TV, the room would see this window: drag it to your own display before you click Start The Show. With two or more displays the last line of the bar on the Welcome page says which display the Player Screen will take and which one this window is on.\r\n"
                 + "\r\n"
                 + "DURING THE SHOW\r\n"
                 + "\r\n"
@@ -2277,7 +3045,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 + "\r\n"
                 + "Pass: every player has one, Questions 1 to 10. The question goes to the next player in line, who must answer it and gets its full time. A player whose time runs out must use the Pass if they can. It cannot be used by a player who was handed the question, after another lifeline on the same question, or when only one player is left.\r\n"
                 + "Ask a Friend and Double Dip: once in the game, from Question 6.\r\n"
-                + "Trust the Computer: once in the game, Questions 6 to 14.\r\n"
+                + "Trust the Computer: once in the game, Questions 6 to 14. A click on it asks \"Use Trust the Computer?\" first, because the answer the computer locks in cannot be changed. The clock runs on while the question is open.\r\n"
                 + "Ask the Audience: once in the game, from Question 11.\r\n"
                 + "Ask a Friend, Double Dip and Ask the Audience stop the clock. It restarts at the next 15 second mark above the time that was left.\r\n"
                 + "No lifeline may follow Ask a Friend, Double Dip or Trust the Computer on the same question. After Ask the Audience, Ask a Friend and Double Dip may still be used.\r\n"
@@ -2301,9 +3069,35 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 + "\r\n"
                 + "Anything after line 9 is ignored.\r\n"
                 + "\r\n"
+                + "Put the number of the question in every file name, in digits: \"Question 01\" to \"Question 15\". Roman numerals, number words and kanji numerals are not read as numbers. After an import, look at the list: it shows which file each question has, and the line under it says which files were placed by a number elsewhere in their name.\r\n"
+                + "\r\n"
+                + "UNDO LAST STEP\r\n"
+                + "\r\n"
+                + "File, Undo Last Step... takes the show back to just before the last lifeline that was used, the last answer that was revealed (also the first Double Dip answer, and a time-out) or the taking of the Second Chance. It asks first and names the step.\r\n"
+                + "It takes back one step, once: the step before it cannot be taken back, and an undo cannot be undone. Every sound stops and none is played again.\r\n"
+                + "The clock comes back stopped. If it was counting down, the large button reads Restart Clock and the clock restarts at the 15 second mark at or above the time it shows (17.5 restarts at 30; a clock that had just been restarted at 15 restarts at 15); the answer or the lifeline the player asked for can be clicked instead.\r\n"
+                + "Trust the Computer, undone and used again on the same question, locks in the same choice.\r\n"
+                + "\r\n"
+                + "IF THE SHOW IS INTERRUPTED\r\n"
+                + "\r\n"
+                + "After every step the show is written to the file \"Show in progress.txt\" in the folder %LOCALAPPDATA%\\Otaku Millionaire Hot Seat. The file holds the questions with their answers, so keep it private. It is removed when the Winnings page is reached, on New Game and when you close the program during a show.\r\n"
+                + "After a crash or a power cut, start the program again, with or without question files: it asks whether to resume the show. Yes brings both screens up at the last step, with the clock stopped (Restart Clock restarts it at the 15 second mark at or above the time it shows); music is not started again. No keeps the file, with its answers, and File, Resume Interrupted Show... offers the show again until a new show is started.\r\n"
+                + "Starting a new show removes the saved one for good. If you were not asked about it since the program was started, Start The Show asks first; No is under Enter.\r\n"
+                + "A file that is damaged or was changed by hand is not resumed: it is set aside as \"Show in progress (unreadable).txt\" in the same folder. That copy still holds the questions with their answers. It is removed when the next show is started, or delete it yourself.\r\n"
+                + "\r\n"
+                + "RESULTS AND PROBLEMS\r\n"
+                + "\r\n"
+                + "When the Winnings page is reached, the result is added to \"Results.txt\" in the same folder: the date, the six names, what happened on each question, the Second Chance, the prize and the winner. It holds no question and no answer.\r\n"
+                + "Problems are written to \"Problems.log\" in that folder, each different problem once in a run of the program. A log that has grown large is kept as \"Problems.old.log\".\r\n"
+                + "\r\n"
+                + "SOUNDS\r\n"
+                + "\r\n"
+                + "To replace a sound, put a WAV file with the same name into a folder called Sounds next to the program. It must be a plain (uncompressed, PCM) WAV file; any other file is passed over and the built-in sound plays. The Welcome page names such files in the last line of the bar.\r\n"
+                + "\r\n"
                 + "MENUS\r\n"
                 + "\r\n"
                 + "File, New Game... goes back to the Welcome page. The question files you imported stay on the list.\r\n"
+                + "File, Resume Interrupted Show... and File, Undo Last Step... are described above.\r\n"
                 + "Player Screen shows or hides the window for the players, switches it to full screen and moves it to the next display.\r\n"
                 + "Sound, Mute silences the sounds. Stop Sound stops the sound that is playing now.";
 
