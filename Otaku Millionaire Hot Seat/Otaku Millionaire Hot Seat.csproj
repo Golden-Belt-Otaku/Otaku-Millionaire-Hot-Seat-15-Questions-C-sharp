@@ -53,6 +53,7 @@
     <Compile Include="Audio\SoundCheck.cs" />
     <Compile Include="Audio\SoundNames.cs" />
     <Compile Include="Game\Contestant.cs" />
+    <Compile Include="Game\EngineSnapshot.cs" />
     <Compile Include="Game\GameClock.cs" />
     <Compile Include="Game\GameEngine.cs" />
     <Compile Include="Game\MoneyTree.cs" />
@@ -65,8 +66,10 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
     <Compile Include="Show\Cues.cs" />
+    <Compile Include="Show\HostNotices.cs" />
     <Compile Include="Show\HostView.cs" />
     <Compile Include="Show\PlayerView.cs" />
+    <Compile Include="Show\SavedShow.cs" />
     <Compile Include="Show\ShowController.cs" />
     <Compile Include="UI\AboutForm.cs">
       <SubType>Form</SubType>

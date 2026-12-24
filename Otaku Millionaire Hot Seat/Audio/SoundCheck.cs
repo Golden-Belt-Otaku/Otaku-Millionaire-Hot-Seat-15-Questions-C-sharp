@@ -8,8 +8,9 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
 {
     /// <summary>
     /// A diagnostic report on the program's sounds, written when the program is started with
-    /// <c>/soundcheck &lt;report file&gt;</c>. It lists every built-in sound with its length and says whether
-    /// every sound the show calls for is present.
+    /// <c>/soundcheck &lt;report file&gt;</c>. It lists every built-in sound with its length, says whether
+    /// every sound the show calls for is present, and names the files in the Sounds folder that are not
+    /// used, with the reason.
     /// </summary>
     public static class SoundCheck
     {
@@ -18,11 +19,17 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
 
         /// <summary>
         /// Writes the report. Returns 0 when every sound the show uses was found, 1 when sounds are missing
-        /// or cannot be played, and <see cref="NoReportWritten"/> when the report file could not be written.
+        /// or cannot be played or a file in the Sounds folder is not used, and <see cref="NoReportWritten"/>
+        /// when the report file could not be written.
         /// </summary>
         public static int Run(string reportPath)
         {
-            var bank = new SoundBank();
+            return Run(reportPath, new SoundBank());
+        }
+
+        /// <summary>As <see cref="Run(string)"/>, for the sounds of the given bank.</summary>
+        internal static int Run(string reportPath, SoundBank bank)
+        {
             var report = new StringBuilder();
             int problems = 0;
 
@@ -56,7 +63,7 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
 
             report.AppendLine();
             string[] needed = SoundNames.All.ToArray();
-            string[] absent = needed.Where(n => bank.Find(n) == null).ToArray();
+            string[] absent = bank.MissingShowSounds().ToArray();
             report.AppendLine("Sounds the show calls for: " + needed.Length);
             if (absent.Length == 0)
             {
@@ -74,6 +81,20 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
             if (unused.Length > 0)
             {
                 report.AppendLine("Built in but never played: " + string.Join(", ", unused));
+            }
+
+            var rejected = bank.CheckReplacements();
+            if (rejected.Count > 0)
+            {
+                problems += rejected.Count;
+                report.AppendLine();
+                report.AppendLine("Files in the Sounds folder that are NOT used: " + rejected.Count);
+                foreach (RejectedReplacement file in rejected)
+                {
+                    report.AppendLine("  " + file.FileName + " - " + file.Reason + ".");
+                }
+
+                report.AppendLine("The built-in sound of the same name plays instead. Only plain (uncompressed, PCM) WAV files can be used.");
             }
 
             try

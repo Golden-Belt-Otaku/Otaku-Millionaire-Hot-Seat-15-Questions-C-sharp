@@ -140,7 +140,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Question 2 new.txt", Path.GetFileName(plan.Slots[1].SourcePath), "question 2");
             Check.Equal(1, plan.Slots.Count(s => s != null), "nothing else is touched");
             Check.Sequence(new[] { "C:\\q\\Question 2 old.txt" }, plan.Skipped, "the other one is left out");
-            Check.Contains("Question 2 old.txt", plan.Note, "and the remark names it");
+            Check.Contains("Question 2 old.txt", plan.EarlierNote(), "and the remark names it");
         }
 
         [Test]
@@ -187,8 +187,8 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             Check.Equal("Final Question.txt", Path.GetFileName(plan.Slots[14].SourcePath), "the last question");
-            Check.Contains("Final Question.txt", plan.Note, "the remark says where the odd file went");
-            Check.Contains("Question 15", plan.Note, "and names the question");
+            Check.Contains("Final Question.txt", plan.EarlierNote(), "the remark says where the odd file went");
+            Check.Contains("Question 15", plan.EarlierNote(), "and names the question");
 
             // A number written as a word: the same.
             set = Enumerable.Range(1, 15).Where(i => i != 9).Select(i => "C:\\q\\Question " + i + ".txt").ToList();
@@ -209,7 +209,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 }
 
                 Check.Sequence(new[] { "C:\\q\\" + spare }, plan.Skipped, spare + " is left out");
-                Check.Contains(spare, plan.Note, spare + " is named in the remark");
+                Check.Contains(spare, plan.EarlierNote(), spare + " is named in the remark");
             }
 
             // Full-width digits are digits.
@@ -224,7 +224,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             set.Add("C:\\q\\Question 16.txt");
             plan = QuestionImport.Plan(set, 15, load);
             Check.Equal("Question 16.txt", Path.GetFileName(plan.Slots[14].SourcePath), "sixteen takes the place that is left");
-            Check.Contains("no question number from 1 to 15", plan.Note, "and the remark says why");
+            Check.Contains("no question number from 1 to 15", plan.EarlierNote(), "and the remark says why");
 
             // A set that counts from 0: every file is taken one higher, and the remark says so.
             set = Enumerable.Range(0, 15).Select(i => "C:\\q\\Question " + i.ToString("00") + ".txt").ToList();
@@ -234,7 +234,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 Check.Equal("Question " + i.ToString("00") + ".txt", Path.GetFileName(plan.Slots[i].SourcePath), "counted from 0, question " + (i + 1));
             }
 
-            Check.Contains("start at 0", plan.Note, "the remark says the names count from 0");
+            Check.Contains("start at 0", plan.EarlierNote(), "the remark says the names count from 0");
             Check.Equal(0, plan.Skipped.Count, "nothing is left out");
 
             // Three of such a set.
@@ -251,7 +251,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             Check.Sequence(new[] { "C:\\q\\Question 0.txt" }, plan.Skipped, "the practice question is left out");
-            Check.False(plan.Note.Contains("start at 0"), "and nothing is said about counting from 0");
+            Check.False(plan.EarlierNote().Contains("start at 0"), "and nothing is said about counting from 0");
 
             // Episode and question number: the reading that gives every file a number of its own is used.
             set = Enumerable.Range(1, 15).Select(i => "C:\\q\\12-" + i.ToString("00") + ".txt").ToList();
@@ -275,7 +275,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             // Such a batch is no longer taken without a word: nothing else says why the files stand in this order.
-            Check.Equal(InNameOrderCounts, plan.Note, "the remark for topics");
+            Check.Equal(InNameOrderCounts, plan.EarlierNote(), "the remark for topics");
         }
 
         [Test]
@@ -289,12 +289,12 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan plan = QuestionImport.Plan(new[] { "C:\\q\\Final.txt" }, 15, load, full);
             Check.Equal(0, plan.Slots.Count(s => s != null), "nothing is replaced");
             Check.Sequence(new[] { "C:\\q\\Final.txt" }, plan.Skipped, "the file is left out");
-            Check.Contains("Browse", plan.Note, "the remark says what to do");
+            Check.Contains("Browse", plan.EarlierNote(), "the remark says what to do");
 
             // A named file still replaces its question.
             plan = QuestionImport.Plan(new[] { "C:\\q\\Question 3 v2.txt" }, 15, load, full);
             Check.Equal("Question 3 v2.txt", Path.GetFileName(plan.Slots[2].SourcePath), "question 3");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // Questions 1 to 5 are there: three more files go to 6, 7 and 8.
             bool[] five = Enumerable.Range(0, 15).Select(i => i < 5).ToArray();
@@ -329,7 +329,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(two.Slots[11] != null && two.Slots[11].SourcePath.EndsWith("Question 12.txt"), "question 12");
             Check.True(two.Slots[12] != null && two.Slots[12].SourcePath.EndsWith("Question 13.txt"), "question 13");
             Check.Equal(2, two.Slots.Count(s => s != null), "nothing else is touched");
-            Check.Equal(string.Empty, two.Note, "no remark");
+            Check.Equal(string.Empty, two.EarlierNote(), "no remark");
 
             // Names without usable numbers fill the questions from the top in name order.
             ImportPlan named = QuestionImport.Plan(new[] { @"C:\q\bravo.txt", @"C:\q\alpha.txt" }, 15, load);
@@ -346,7 +346,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(old.Slots.All(s => s != null && s.IsValid), "fifteen usable questions");
             Check.True(old.Slots[6].SourcePath.EndsWith("Question 7.txt"), "in question order");
             Check.Sequence(new[] { @"C:\q\Topics.txt" }, old.Skipped, "the topic file is skipped");
-            Check.Contains("Topics.txt", old.Note, "and named in the remark");
+            Check.Contains("Topics.txt", old.EarlierNote(), "and named in the remark");
 
             // Too many question files: the first fifteen in name order.
             var twenty = new List<string>();
@@ -358,7 +358,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan many = QuestionImport.Plan(twenty, 15, load);
             Check.True(many.Slots[14].SourcePath.EndsWith("Q15.txt"), "first fifteen");
             Check.Equal(5, many.Skipped.Count, "five left out");
-            Check.Contains("20 files", many.Note, "remark");
+            Check.Contains("20 files", many.EarlierNote(), "remark");
 
             // The same file chosen twice counts once.
             ImportPlan twice = QuestionImport.Plan(new[] { @"C:\q\Q1.txt", @"c:\Q\q1.TXT" }, 15, load);
@@ -673,17 +673,17 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 
             ImportPlan plan = QuestionImport.Plan(sixty, 15, load);
             Check.Equal(45, plan.Skipped.Count, "forty-five left out");
-            Check.Contains("60 files", plan.Note, "how many were chosen");
-            Check.Contains("number 16.txt", plan.Note, "the first left-out file is named");
-            Check.Contains("number 20.txt", plan.Note, "the fifth left-out file is named");
-            Check.False(plan.Note.Contains("number 21.txt"), "the sixth is not");
-            Check.Contains("and 40 more", plan.Note, "the rest are counted");
-            Check.True(plan.Note.Length < 500, "the remark stays short (" + plan.Note.Length + " characters)");
+            Check.Contains("60 files", plan.EarlierNote(), "how many were chosen");
+            Check.Contains("number 16.txt", plan.EarlierNote(), "the first left-out file is named");
+            Check.Contains("number 20.txt", plan.EarlierNote(), "the fifth left-out file is named");
+            Check.False(plan.EarlierNote().Contains("number 21.txt"), "the sixth is not");
+            Check.Contains("and 40 more", plan.EarlierNote(), "the rest are counted");
+            Check.True(plan.EarlierNote().Length < 500, "the remark stays short (" + plan.EarlierNote().Length + " characters)");
 
             // Up to five left-out files are all named.
             ImportPlan twenty = QuestionImport.Plan(sixty.Take(20), 15, load);
-            Check.Contains("number 20.txt", twenty.Note, "all five named");
-            Check.False(twenty.Note.Contains(" more"), "nothing left to count");
+            Check.Contains("number 20.txt", twenty.EarlierNote(), "all five named");
+            Check.False(twenty.EarlierNote().Contains(" more"), "nothing left to count");
         }
 
         [Test]
@@ -829,7 +829,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             plan = QuestionImport.Plan(new[] { "C:\\q\\Question 16.txt" }, 15, AnyQuestion, full, listed);
             Check.True(plan.Slots.All(s => s == null), "'Question 16' is put with no question");
             Check.Equal("Question 16.txt", string.Join(", ", plan.Skipped.Select(Path.GetFileName)), "it is left out");
-            Check.Contains("Question 16.txt", plan.Note, "and the remark names it");
+            Check.Contains("Question 16.txt", plan.EarlierNote(), "and the remark names it");
 
             // A file that begins with its number keeps it; two files that begin with the same number do not.
             plan = QuestionImport.Plan(new[] { "C:\\q\\4 - Final Fantasy 7.txt", "C:\\q\\Persona 5.txt" }, 15, AnyQuestion);
@@ -865,7 +865,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(2, plan.Slots.Count(s => s != null), "two files");
             Check.Equal(
                 "4 - Final Fantasy 7.txt was taken for Question 4 by the number it begins with, and not for Question 7 by the later number in its name.",
-                plan.Note, "the remark says which of the two numbers was taken");
+                plan.EarlierNote(), "the remark says which of the two numbers was taken");
             Check.False(plan.CompleteSet, "two files are not a complete set");
 
             // A title with a number next to a set of "Question" files: its 5 is not a second file for
@@ -884,8 +884,8 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Question 05.txt", NameIn(plan, 5), "question 5 keeps its own file");
             Check.Equal("Persona 5.txt", NameIn(plan, 7), "the title goes to the free question");
             Check.Equal(0, plan.Skipped.Count, "nothing is left out");
-            Check.Contains("Persona 5.txt has no question number of its own", plan.Note, "the remark says why");
-            Check.Contains("Question 7.", plan.Note, "and where it went");
+            Check.Contains("Persona 5.txt has no question number of its own", plan.EarlierNote(), "the remark says why");
+            Check.Contains("Question 7.", plan.EarlierNote(), "and where it went");
 
             // The numbers behind the names, without the files.
             Check.Sequence(
@@ -932,7 +932,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(plan.Slots[14] == null, "question 15 has no file");
             Check.Equal("Question 14.txt", NameIn(plan, 14), "the plainer name is used");
             Check.Sequence(new[] { "C:\\q\\Question 14 copy.txt" }, plan.Skipped, "the other one is left out");
-            Check.Contains("No chosen file is for Question 15, which has no file now.", plan.Note, "the remark says so");
+            Check.Contains("No chosen file is for Question 15, which has no file now.", plan.EarlierNote(), "the remark says so");
 
             // Several questions without a file.
             files = new List<string>();
@@ -942,14 +942,14 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             plan = QuestionImport.Plan(files, 15, AnyQuestion, full);
-            Check.Contains("No chosen file is for Questions 13, 14 and 15, which have no file now.", plan.Note, "three questions");
+            Check.Contains("No chosen file is for Questions 13, 14 and 15, which have no file now.", plan.EarlierNote(), "three questions");
             Check.Equal(12, plan.Slots.Count(s => s != null), "twelve questions have a file");
 
             // A few files are not a complete set and leave the rest of the list alone.
             plan = QuestionImport.Plan(new[] { "C:\\q\\Question 2.txt" }, 15, AnyQuestion, full);
             Check.False(plan.CompleteSet, "one file");
             Check.Equal(1, plan.Slots.Count(s => s != null), "one question is replaced");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
         }
 
         [Test]
@@ -963,14 +963,14 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(plan.CountedFromZero, "counted from 0");
             Check.Equal("Question 00.txt", NameIn(plan, 1), "question 1");
             Check.Equal("Question 14.txt", NameIn(plan, 15), "question 15");
-            Check.Contains("start at 0", plan.Note, "the remark says so");
+            Check.Contains("start at 0", plan.EarlierNote(), "the remark says so");
 
             // ... and a corrected file that is added to that list later is taken one higher as well.
             plan = QuestionImport.Plan(new[] { "C:\\other\\Question 03 v2.txt" }, 15, AnyQuestion, full, null, true);
             Check.Equal("Question 03 v2.txt", NameIn(plan, 4), "question 4");
             Check.Equal(1, plan.Slots.Count(s => s != null), "one file");
             Check.True(plan.CountedFromZero, "still counted from 0");
-            Check.Contains("numbered from 0", plan.Note, "the remark says which rule was used");
+            Check.Contains("numbered from 0", plan.EarlierNote(), "the remark says which rule was used");
 
             // Not when the new files have a 15 among them: those count from 1.
             plan = QuestionImport.Plan(
@@ -978,7 +978,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Question 03.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Question 15.txt", NameIn(plan, 15), "question 15");
             Check.False(plan.CountedFromZero, "counted from 1");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // Without such a list, "Question 03" is Question 3.
             plan = QuestionImport.Plan(new[] { "C:\\other\\Question 03 v2.txt" }, 15, AnyQuestion, full, null, false);
@@ -998,13 +998,13 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(plan.Slots[6] != null, "read again at question 7");
             Check.True(plan.Slots[1] == null, "question 2 is left alone");
             Check.Equal(1, plan.Slots.Count(s => s != null), "one file");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // In a list that counts from 0 it stays where it is too, and no remark about the counting is needed.
             listed = Enumerable.Range(0, 15).Select(i => "C:\\q\\Question " + i.ToString("00") + ".txt").ToArray();
             plan = QuestionImport.Plan(new[] { "C:\\q\\Question 03.txt" }, 15, AnyQuestion, full, listed, true);
             Check.Equal("Question 03.txt", NameIn(plan, 4), "question 4, where the list has it");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // A file the list holds for two questions is read again for the first of them.
             listed = Enumerable.Range(1, 15).Select(i => "C:\\q\\Question " + i + ".txt").ToArray();
@@ -1021,7 +1021,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 new[] { "C:\\q\\Final round.txt", "C:\\new\\Question 7.txt" }, 15, AnyQuestion, full, listed);
             Check.Equal(1, plan.Slots.Count(s => s != null), "one file for question 7");
             Check.Equal(1, plan.Skipped.Count, "the other is left out");
-            Check.Contains("2 of the chosen files are for Question 7", plan.Note, "the remark");
+            Check.Contains("2 of the chosen files are for Question 7", plan.EarlierNote(), "the remark");
 
             // A complete set does not look at the list.
             List<string> fifteen = Enumerable.Range(1, 15).Select(i => "C:\\q\\Question " + i + ".txt").ToList();
@@ -1088,12 +1088,12 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 
             ImportPlan plan = QuestionImport.Plan(files, 15, AnyQuestion);
             Check.Equal(8, plan.Slots.Count(s => s != null), "eight files");
-            Check.Contains("Questions 2, 3, 4, 5, 6, 7 and 1 other.", plan.Note, "one more question than the remark names");
-            Check.Contains("and 2 more", plan.Note, "two more files than the remark names");
+            Check.Contains("Questions 2, 3, 4, 5, 6, 7 and 1 other.", plan.EarlierNote(), "one more question than the remark names");
+            Check.Contains("and 2 more", plan.EarlierNote(), "two more files than the remark names");
 
             files.Add("C:\\q\\h.txt");
             plan = QuestionImport.Plan(files, 15, AnyQuestion);
-            Check.Contains("Questions 2, 3, 4, 5, 6, 7 and 2 others.", plan.Note, "two more questions");
+            Check.Contains("Questions 2, 3, 4, 5, 6, 7 and 2 others.", plan.EarlierNote(), "two more questions");
         }
 
         [Test]
@@ -1144,7 +1144,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             plan = QuestionImport.Plan(
                 new[] { "C:\\new\\Question 03.txt", "C:\\new\\Top 15 anime.txt" }, 15, AnyQuestion, full, listed, true);
             Check.Equal("Question 03.txt", NameIn(plan, 4), "question 4, as in the list");
-            Check.Contains("numbered from 0", plan.Note, "and the remark says so");
+            Check.Contains("numbered from 0", plan.EarlierNote(), "and the remark says so");
 
             // The cases that counted from 0 before still do.
             plan = QuestionImport.Plan(new[] { "C:\\q\\Question 00.txt", "C:\\q\\01 - x.txt" }, 15, AnyQuestion);
@@ -1198,7 +1198,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Question 01.txt", NameIn(plan, 9), "read again at question 9");
             Check.Equal(2, plan.Slots.Count(s => s != null), "two files");
             Check.False(plan.CountedFromZero, "nothing was counted from 0");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // With a new file beside them that is taken one higher, the batch does count from 0.
             plan = QuestionImport.Plan(
@@ -1225,7 +1225,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Questions 10 Naruto 2.txt", NameIn(plan, 10), "question 10");
             Check.Equal("Question \u2013 11.txt", NameIn(plan, 11), "question 11");
             Check.Equal(5, plan.Slots.Count(s => s != null), "five files, each with a question of its own");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // What File Explorer makes of fifteen files that are renamed together.
             List<string> renamed = Enumerable.Range(1, 15).Select(i => "C:\\q\\Question (" + i + ").txt").ToList();
@@ -1252,7 +1252,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(plan.Slots[1] == null, "question 2 keeps its own file, whatever the name says");
             Check.True(plan.Slots[8] == null, "question 9 is shown the same reading by the page");
             Check.Equal(1, plan.Slots.Count(s => s != null), "one row in the plan");
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
         }
 
         [Test]
@@ -1329,7 +1329,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 Check.Equal(i.ToString("00") + " - Anime Questions 2026.txt", NameIn(plan, i), "question " + i);
             }
 
-            Check.Equal(string.Empty, plan.Note, "no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark");
 
             // One such file onto a full list, with the number in front, behind the year, and the year in brackets.
             bool[] full = Enumerable.Repeat(true, 15).ToArray();
@@ -1476,15 +1476,15 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             plan = QuestionImport.Plan(new[] { "C:\\q\\05 - Naruto.txt", "C:\\q\\Persona 5.txt" }, 15, AnyQuestion);
             Check.Equal("05 - Naruto.txt", NameIn(plan, 5), "question 5");
             Check.Equal("Persona 5.txt", NameIn(plan, 1), "the title takes the first free question");
-            Check.Contains("of its own", plan.Note, "the remark about the title");
-            Check.False(plan.Note.Contains("from 1 to 15"), "the remark does not say that the name has no number");
+            Check.Contains("of its own", plan.EarlierNote(), "the remark about the title");
+            Check.False(plan.EarlierNote().Contains("from 1 to 15"), "the remark does not say that the name has no number");
 
             List<string> files = Enumerable.Range(1, 14).Select(i => "C:\\q\\" + i.ToString("00") + " - Naruto.txt").ToList();
             files.Add("C:\\q\\Persona 5.txt");
             plan = QuestionImport.Plan(files, 15, AnyQuestion);
             Check.Equal("05 - Naruto.txt", NameIn(plan, 5), "question 5 of the set");
             Check.Equal("Persona 5.txt", NameIn(plan, 15), "the title takes the question that is left");
-            Check.Contains("Persona 5.txt has no question number of its own in its name", plan.Note, "the remark beside a set numbered in front");
+            Check.Contains("Persona 5.txt has no question number of its own in its name", plan.EarlierNote(), "the remark beside a set numbered in front");
 
             // Two files that share a number in front are not numbered there: "12-00" and "12-03"
             // are questions 0 and 3 of episode 12, and count from 0.
@@ -1512,7 +1512,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 
                 Check.Equal("Jujutsu Kaisen 0.txt", NameIn(plan, 15), "'" + stem + "': the title takes the question that is left");
                 Check.False(plan.CountedFromZero, "'" + stem + "': not counted from 0");
-                Check.False(plan.Note.Contains("start at 0"), "'" + stem + "': nothing is said about counting from 0");
+                Check.False(plan.EarlierNote().Contains("start at 0"), "'" + stem + "': nothing is said about counting from 0");
             }
 
             // "Anime Quiz 00" to "Anime Quiz 13" count from 0 although a title beside them has a 15 in it.
@@ -1545,10 +1545,10 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 new[] { "C:\\q\\03 - Bleach.txt", "C:\\q\\Jujutsu Kaisen 0.txt", "C:\\q\\Akira.txt" }, 15, AnyQuestion, full, listed);
             Check.True(few.Slots.All(s => s == null), "no file was put with a question");
             Check.False(few.CountedFromZero, "not counted from 0");
-            Check.False(few.Note.Contains("start at 0"), "nothing is said about counting from 0");
-            Check.Contains("03 - Bleach.txt begins with a number that was not taken for a question number", few.Note, "the remark about the number in front");
-            Check.Contains("no question number that counts", few.Note, "the remark does not say that the names have no number");
-            Check.False(few.Note.Contains("from 1 to 15"), "the remark does not say 'no number from 1 to 15'");
+            Check.False(few.EarlierNote().Contains("start at 0"), "nothing is said about counting from 0");
+            Check.Contains("03 - Bleach.txt begins with a number that was not taken for a question number", few.EarlierNote(), "the remark about the number in front");
+            Check.Contains("no question number that counts", few.EarlierNote(), "the remark does not say that the names have no number");
+            Check.False(few.EarlierNote().Contains("from 1 to 15"), "the remark does not say 'no number from 1 to 15'");
 
             // The same three into an empty list: placed in name order, and the remark says why.
             few = QuestionImport.Plan(
@@ -1557,7 +1557,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Akira.txt", NameIn(few, 2), "question 2");
             Check.Equal("Jujutsu Kaisen 0.txt", NameIn(few, 3), "question 3");
             Check.False(few.CountedFromZero, "not counted from 0");
-            Check.Contains("03 - Bleach.txt begins with a number that was not taken for a question number", few.Note, "the remark about the number in front");
+            Check.Contains("03 - Bleach.txt begins with a number that was not taken for a question number", few.EarlierNote(), "the remark about the number in front");
 
             // A numbered file alone goes where its number says.
             ImportPlan alone = QuestionImport.Plan(new[] { "C:\\q\\09 - Monster.txt" }, 15, AnyQuestion, full, listed);
@@ -1572,7 +1572,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 new[] { "C:\\q\\03 - Bleach.txt", "C:\\q\\Top 15 anime.txt", "C:\\q\\Akira.txt" }, 15, AnyQuestion, full, zeroList, true);
             Check.True(NameIn(mirror, 3) == null, "the numbered file is not put with question 3");
             Check.True(mirror.Slots.All(s => s == null), "no file was put with a question");
-            Check.Contains("03 - Bleach.txt begins with a number that was not taken for a question number", mirror.Note, "the remark about the number in front");
+            Check.Contains("03 - Bleach.txt begins with a number that was not taken for a question number", mirror.EarlierNote(), "the remark about the number in front");
         }
 
         [Test]
@@ -1594,7 +1594,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 ImportPlan plan = PlanOf(set);
                 CheckSet(plan, set, 1, "'" + set[0] + "'");
                 Check.True(plan.CountedFromZero, "'" + set[0] + "': counted from 0");
-                Check.Equal(StartAtZero, plan.Note, "'" + set[0] + "': the remark");
+                Check.Equal(StartAtZero, plan.EarlierNote(), "'" + set[0] + "': the remark");
             }
 
             // A title beside such a set is no second file for the question of its number: it takes
@@ -1608,7 +1608,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 ImportPlan plan = PlanOf(With(set, "7 Seeds"));
                 CheckSet(plan, set, 1, "'" + set[0] + "' with a title");
                 Check.Equal("7 Seeds.txt", NameIn(plan, 15), "'" + set[0] + "': the title takes the question that is left");
-                Check.Equal(StartAtZero + " 7 Seeds.txt" + string.Format(OwnPlaceOne, 15), plan.Note, "'" + set[0] + "': the remark");
+                Check.Equal(StartAtZero + " 7 Seeds.txt" + string.Format(OwnPlaceOne, 15), plan.EarlierNote(), "'" + set[0] + "': the remark");
             }
 
             // Topics with a number at the end count from 0 as well, although a title beside them
@@ -1620,7 +1620,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.True(withTitle.CountedFromZero, "counted from 0");
             Check.Equal(
                 StartAtZero + " Top 15 anime.txt has no question number from 0 to 14 in its name and was put at the first free place: Question 15.",
-                withTitle.Note, "the remark");
+                withTitle.EarlierNote(), "the remark");
         }
 
         [Test]
@@ -1647,7 +1647,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 Check.Equal(
                     "Jujutsu Kaisen 0.txt has no question number from 1 to 15 in its name and was put at the first free place: Question 15."
                     + " Jujutsu Kaisen 0.txt" + ZeroOne,
-                    plan.Note, "'" + set[0] + "': the remark");
+                    plan.EarlierNote(), "'" + set[0] + "': the remark");
             }
 
             // Two such titles.
@@ -1657,21 +1657,21 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "Jujutsu Kaisen 0.txt, Steins;Gate 0.txt have no question number from 1 to 15 in their names and were put at the first free"
                 + " places: Questions 14 and 15. Jujutsu Kaisen 0.txt, Steins;Gate 0.txt" + ZeroSeveral,
-                two.Note, "the remark for two titles");
+                two.EarlierNote(), "the remark for two titles");
 
             // A few files of such a set, onto a full list.
             ImportPlan few = PlanOntoAFullList("Quiz 03 - Naruto", "Quiz 08 - Bleach", "Jujutsu Kaisen 0");
             Check.Equal("Quiz 03 - Naruto.txt", NameIn(few, 3), "question 3");
             Check.Equal("Quiz 08 - Bleach.txt", NameIn(few, 8), "question 8");
             Check.Equal(2, few.Slots.Count(s => s != null), "two files");
-            Check.Equal("Jujutsu Kaisen 0.txt" + NotImportedNoNumber + " Jujutsu Kaisen 0.txt" + ZeroOne, few.Note, "the remark onto a full list");
+            Check.Equal("Jujutsu Kaisen 0.txt" + NotImportedNoNumber + " Jujutsu Kaisen 0.txt" + ZeroOne, few.EarlierNote(), "the remark onto a full list");
 
             // One numbered file and the title: no two numbers are written alike, and nothing says
             // that the names count from 0.
             few = PlanOntoAFullList("Anime Quiz 03", "Jujutsu Kaisen 0");
             Check.Equal("Anime Quiz 03.txt", NameIn(few, 3), "question 3");
             Check.Equal(1, few.Slots.Count(s => s != null), "one file");
-            Check.Equal("Jujutsu Kaisen 0.txt" + NotImportedNoNumber + " Jujutsu Kaisen 0.txt" + ZeroOne, few.Note, "the remark for one file and the title");
+            Check.Equal("Jujutsu Kaisen 0.txt" + NotImportedNoNumber + " Jujutsu Kaisen 0.txt" + ZeroOne, few.EarlierNote(), "the remark for one file and the title");
 
             // Two files of a set and the title, written with a zero or without.
             foreach (string[] pair in new[] { new[] { "Anime Quiz 01", "Anime Quiz 02" }, new[] { "Anime Quiz 1", "Anime Quiz 2" } })
@@ -1682,7 +1682,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 Check.Equal(
                     "Jujutsu Kaisen 0.txt has no question number from 1 to 15 in its name and was put at the first free place: Question 3."
                     + " Jujutsu Kaisen 0.txt" + ZeroOne,
-                    small.Note, "'" + pair[0] + "': the remark");
+                    small.EarlierNote(), "'" + pair[0] + "': the remark");
             }
 
             // Three files of which two share a topic: those two speak for the batch, and the host
@@ -1693,13 +1693,13 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Naruto 00.txt", NameIn(three, 3), "the first free question");
             Check.Equal(
                 "Naruto 00.txt has no question number from 1 to 15 in its name and was put at the first free place: Question 3. Naruto 00.txt" + ZeroOne,
-                three.Note, "the remark for the third file");
+                three.EarlierNote(), "the remark for the third file");
 
             // Beside a number in front that stays, the 0 is spoken of too.
             few = PlanOntoAFullList("03 - Bleach", "Jujutsu Kaisen 0", "Persona 5");
             Check.Equal("03 - Bleach.txt", NameIn(few, 3), "question 3");
             Check.Equal("Persona 5.txt", NameIn(few, 5), "question 5");
-            Check.Equal("Jujutsu Kaisen 0.txt" + NotImportedNoNumber + " Jujutsu Kaisen 0.txt" + ZeroOne, few.Note, "the remark beside a number in front");
+            Check.Equal("Jujutsu Kaisen 0.txt" + NotImportedNoNumber + " Jujutsu Kaisen 0.txt" + ZeroOne, few.EarlierNote(), "the remark beside a number in front");
 
             // The other way round: onto a list that counts from 0, the 15 in a title does not stop
             // a numbered file from being taken one higher, like the files of the list.
@@ -1714,7 +1714,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 "The files in the list are numbered from 0, so the numbered file was again taken for the question one higher than the number in the name."
                 + " Top 15 anime.txt was not imported: its name has no question number from 0 to 14 and no question was free."
                 + " Use a question's Browse... button to replace its file, or Clear All to start a new list.",
-                onto.Note, "the remark onto a list that counts from 0");
+                onto.EarlierNote(), "the remark onto a list that counts from 0");
         }
 
         [Test]
@@ -1728,7 +1728,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 ImportPlan plan = PlanOf(With(quiz, title));
                 CheckSet(plan, quiz, 1, "'" + title + "' beside 'Anime Quiz 01' to '14'");
                 Check.Equal(title + ".txt", NameIn(plan, 15), "'" + title + "' takes the question that is left");
-                Check.Equal(title + ".txt" + string.Format(OwnPlaceOne, 15), plan.Note, "'" + title + "': the remark");
+                Check.Equal(title + ".txt" + string.Format(OwnPlaceOne, 15), plan.EarlierNote(), "'" + title + "': the remark");
             }
 
             ImportPlan worded = PlanOf(With(Enumerable.Range(1, 12).Select(i => "Question " + i).ToArray(), "3-gatsu no Lion", "7 Seeds"));
@@ -1742,7 +1742,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "3-gatsu no Lion.txt, 7 Seeds.txt have no question number of their own in their names and were put at the first free places:"
                 + " Questions 13 and 14.",
-                worded.Note, "the remark for the two titles");
+                worded.EarlierNote(), "the remark for the two titles");
 
             // Beside a set that is numbered in front, a title that begins with a number is known by
             // the signs around the number, or by the zero that a single digit is written with.
@@ -1763,7 +1763,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 ImportPlan plan = PlanOf(With(item.Set, item.Title));
                 CheckSet(plan, item.Set, 1, what);
                 Check.Equal(item.Title + ".txt", NameIn(plan, 15), what + ": the title takes the question that is left");
-                Check.Equal(item.Title + ".txt" + string.Format(OwnPlaceOne, 15), plan.Note, what + ": the remark");
+                Check.Equal(item.Title + ".txt" + string.Format(OwnPlaceOne, 15), plan.EarlierNote(), what + ": the remark");
             }
 
             // Onto a full list the title is not imported.
@@ -1771,7 +1771,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("07 - Naruto.txt", NameIn(onto, 7), "question 7");
             Check.Equal("08 - Bleach.txt", NameIn(onto, 8), "question 8");
             Check.Equal(2, onto.Slots.Count(s => s != null), "two files");
-            Check.Equal("7 Seeds.txt" + NotImportedOwn, onto.Note, "the remark onto a full list");
+            Check.Equal("7 Seeds.txt" + NotImportedOwn, onto.EarlierNote(), "the remark onto a full list");
 
             // All fifteen files of a set and a title.
             string[] all = SetOf(1, 15, (i, topic) => i.ToString("00") + " - " + topic);
@@ -1780,7 +1780,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // The remark says why this file, and not another, was left out.
             Check.Equal(
                 "16 files were chosen but a game has 15 questions. 7 Seeds.txt was left out: another of the chosen files is named for Question 7.",
-                sixteen.Note, "the remark for sixteen files");
+                sixteen.EarlierNote(), "the remark for sixteen files");
 
             // Two titles of one form do not vouch for each other beside a set.
             string[] plain = SetOf(1, 14, (i, topic) => i + " - " + topic);
@@ -1790,14 +1790,14 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "16 files were chosen but a game has 15 questions. 5 Centimeters per Second.txt" + string.Format(OwnPlaceOne, 15)
                 + " 7 Seeds.txt was left out: another of the chosen files is named for Question 7.",
-                sixteen.Note, "the remark for a set and two titles");
+                sixteen.EarlierNote(), "the remark for a set and two titles");
 
             // A second file for a question, written with other signs than the set, gives way in the same manner.
             string[] padded = SetOf(1, 14, (i, topic) => i.ToString("00") + " - " + topic);
             ImportPlan second = PlanOf(With(padded, "07_Naruto (old)"));
             CheckSet(second, padded, 1, "a set and a second file for question 7");
             Check.Equal("07_Naruto (old).txt", NameIn(second, 15), "the second file takes the question that is left");
-            Check.Equal("07_Naruto (old).txt" + string.Format(OwnPlaceOne, 15), second.Note, "the remark for the second file");
+            Check.Equal("07_Naruto (old).txt" + string.Format(OwnPlaceOne, 15), second.EarlierNote(), "the remark for the second file");
 
             // Where nothing tells the title from the set, both are named for the question and the
             // host is told, as before: the same signs and no zero ...
@@ -1807,33 +1807,35 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "2 of the chosen files are named for Question 7: 7 Seeds.txt was used and 7 Haikyu.txt was left out."
                 + " No chosen file is for Question 15, which has no file now.",
-                unclear.Note, "the same signs: the remark");
+                unclear.EarlierNote(), "the same signs: the remark");
 
             // ... two files only ...
             unclear = PlanOntoAFullList("7 Seeds", "07 - Naruto");
             Check.Equal(
                 "2 of the chosen files are named for Question 7: 7 Seeds.txt was used and 07 - Naruto.txt was left out.",
-                unclear.Note, "two files only: the remark");
+                unclear.EarlierNote(), "two files only: the remark");
 
             // ... three files that are each written in a way of their own ...
             unclear = PlanOntoAFullList("7 Seeds", "07 - Naruto", "8. Bleach");
             Check.Equal("8. Bleach.txt", NameIn(unclear, 8), "question 8");
             Check.Equal(
                 "2 of the chosen files are named for Question 7: 7 Seeds.txt was used and 07 - Naruto.txt was left out.",
-                unclear.Note, "three files, each in a way of its own: the remark");
+                unclear.EarlierNote(), "three files, each in a way of its own: the remark");
 
             // ... and a title with a file of the same number, none of them in front.
             unclear = PlanOntoAFullList("Anime Quiz 05", "Persona 5");
             Check.Equal(
                 "2 of the chosen files are named for Question 5: Persona 5.txt was used and Anime Quiz 05.txt was left out.",
-                unclear.Note, "'Anime Quiz 05' and 'Persona 5': the remark");
+                unclear.EarlierNote(), "'Anime Quiz 05' and 'Persona 5': the remark");
 
-            // Titles alone are taken by their numbers without a word, as before.
-            Check.Equal(string.Empty, PlanOntoAFullList("Persona 5").Note, "one title alone");
+            // Titles alone are taken by their numbers, as before. Nothing else is said of them; the last
+            // sentence of the remark says that they went by those numbers (see
+            // AFileTakenByABareNumberThatIsNotInFrontIsAlwaysNamed).
+            Check.Equal(string.Empty, PlanOntoAFullList("Persona 5").EarlierNote(), "one title alone");
             ImportPlan titles = PlanOntoAFullList("5 Centimeters per Second", "7 Seeds");
             Check.Equal("5 Centimeters per Second.txt", NameIn(titles, 5), "question 5");
             Check.Equal("7 Seeds.txt", NameIn(titles, 7), "question 7");
-            Check.Equal(string.Empty, titles.Note, "two titles alone");
+            Check.Equal(string.Empty, titles.EarlierNote(), "two titles alone");
         }
 
         [Test]
@@ -1844,56 +1846,56 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan plan = PlanOntoAFullList("Quiz 03 - Akira", "Quiz 04 - Final Fantasy 7");
             Check.Equal("Quiz 03 - Akira.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Quiz 04 - Final Fantasy 7.txt", NameIn(plan, 4), "question 4, not 7");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
 
             plan = PlanOntoAFullList("Quiz 03 - Akira", "Quiz 04 - Final Fantasy 7", "Quiz 05 - Persona 4");
             Check.Equal("Quiz 04 - Final Fantasy 7.txt", NameIn(plan, 4), "three files: question 4");
             Check.Equal("Quiz 05 - Persona 4.txt", NameIn(plan, 5), "three files: question 5");
-            Check.Equal(string.Empty, plan.Note, "three files: nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "three files: nothing to remark");
 
             // Round 9: "v2" and "v3" are read as versions and no longer as numbers a question could
             // have, so there is nothing to remark.
             plan = PlanOntoAFullList("Quiz 03 v2", "Quiz 04 v3");
             Check.Equal("Quiz 03 v2.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Quiz 04 v3.txt", NameIn(plan, 4), "question 4");
-            Check.Equal(string.Empty, plan.Note, "no remark for 'Quiz 03 v2' and 'Quiz 04 v3'");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no remark for 'Quiz 03 v2' and 'Quiz 04 v3'");
 
             // Where every file has a second number that a question could have, and the last numbers
             // number as many files as the first, the host is told which were taken.
             plan = PlanOntoAFullList("Quiz 03 - Persona 2", "Quiz 04 - Persona 3");
             Check.Equal("Quiz 03 - Persona 2.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Quiz 04 - Persona 3.txt", NameIn(plan, 4), "question 4");
-            Check.Equal("Quiz 03 - Persona 2.txt, Quiz 04 - Persona 3.txt" + ByFirstSeveral, plan.Note, "the remark for 'Quiz 03 - Persona 2'");
+            Check.Equal("Quiz 03 - Persona 2.txt, Quiz 04 - Persona 3.txt" + ByFirstSeveral, plan.EarlierNote(), "the remark for 'Quiz 03 - Persona 2'");
 
             // Round 9: no words between the two numbers, so the first can be that of a series ("Final
             // Fantasy 7 03" is written the same way) and the last numbers stand, as before round 8.
             plan = PlanOntoAFullList("Vol 1 - 03", "Vol 2 - 04", "Vol 3 - 05");
             Check.Equal("Vol 1 - 03.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Vol 3 - 05.txt", NameIn(plan, 5), "question 5");
-            Check.Equal("Vol 1 - 03.txt, Vol 2 - 04.txt, Vol 3 - 05.txt" + ByLastSeveral, plan.Note, "the remark for 'Vol 1 - 03' to 'Vol 3 - 05'");
+            Check.Equal("Vol 1 - 03.txt, Vol 2 - 04.txt, Vol 3 - 05.txt" + ByLastSeveral, plan.EarlierNote(), "the remark for 'Vol 1 - 03' to 'Vol 3 - 05'");
 
             // Last numbers that do not number the files are no other reading: nothing is remarked.
             plan = PlanOntoAFullList("Quiz 04 v2", "Quiz 05 v2", "Quiz 06 v2");
             Check.Equal("Quiz 04 v2.txt", NameIn(plan, 4), "question 4");
             Check.Equal("Quiz 06 v2.txt", NameIn(plan, 6), "question 6");
-            Check.Equal(string.Empty, plan.Note, "the same last number in every name");
+            Check.Equal(string.Empty, plan.EarlierNote(), "the same last number in every name");
 
             string[] versions = Enumerable.Range(1, 15).Select(i => "Quiz " + i.ToString("00") + " v2").ToArray();
             plan = PlanOf(versions);
             CheckSet(plan, versions, 1, "'Quiz 01 v2' to 'Quiz 15 v2'");
-            Check.Equal(string.Empty, plan.Note, "a whole set with the same last number");
+            Check.Equal(string.Empty, plan.EarlierNote(), "a whole set with the same last number");
 
             // First numbers that are the same in every name are not the questions' (as before).
             plan = PlanOf("Ep 1 - 03", "Ep 1 - 04", "Ep 1 - 05");
             Check.Equal("Ep 1 - 03.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Ep 1 - 05.txt", NameIn(plan, 5), "question 5");
-            Check.Equal(string.Empty, plan.Note, "the same first number in every name");
+            Check.Equal(string.Empty, plan.EarlierNote(), "the same first number in every name");
 
             // Without words that are shared, the last numbers stand as before - and the host is told.
             plan = PlanOntoAFullList("Naruto 2 - 03", "Bleach 4 - 05");
             Check.Equal("Naruto 2 - 03.txt", NameIn(plan, 3), "question 3");
             Check.Equal("Bleach 4 - 05.txt", NameIn(plan, 5), "question 5");
-            Check.Equal("Bleach 4 - 05.txt, Naruto 2 - 03.txt" + ByLastSeveral, plan.Note, "the remark for the last numbers");
+            Check.Equal("Bleach 4 - 05.txt, Naruto 2 - 03.txt" + ByLastSeveral, plan.EarlierNote(), "the remark for the last numbers");
         }
 
         [Test]
@@ -1905,7 +1907,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("03 - Top 10 anime.txt", NameIn(plan, 3), "question 3, not 10");
             Check.Equal("05 - Persona 4.txt", NameIn(plan, 5), "question 5, not 4");
             Check.Equal(2, plan.Slots.Count(s => s != null), "two files");
-            Check.Equal("3-gatsu no Lion.txt" + NotImportedOwn, plan.Note, "the remark for the title");
+            Check.Equal("3-gatsu no Lion.txt" + NotImportedOwn, plan.EarlierNote(), "the remark for the title");
 
             // N-4 (b) to (d): two files begin with the same number, so the numbers in front are not
             // taken for those of the questions - and the host is told, with that reason.
@@ -1914,37 +1916,37 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             CheckSet(plan, set, 1, "thirteen files, a second 04 and a title");
             Check.Equal("04 - Final Fantasy 14.txt", NameIn(plan, 14), "the second 04");
             Check.Equal("Top 15 anime.txt", NameIn(plan, 15), "the title");
-            Check.Equal("04 - Final Fantasy 14.txt" + string.Format(PassedOverSharedOne, 14, 4), plan.Note, "the remark for the second 04");
+            Check.Equal("04 - Final Fantasy 14.txt" + string.Format(PassedOverSharedOne, 14, 4), plan.EarlierNote(), "the remark for the second 04");
 
             plan = PlanOntoAFullList("4 - Final Fantasy 7", "4 - Persona 5");
             Check.Equal("4 - Final Fantasy 7.txt", NameIn(plan, 7), "question 7");
             Check.Equal("4 - Persona 5.txt", NameIn(plan, 5), "question 5");
-            Check.Equal("4 - Final Fantasy 7.txt, 4 - Persona 5.txt" + string.Format(PassedOverSharedSeveral, 4), plan.Note, "the remark for two files that begin with 4");
+            Check.Equal("4 - Final Fantasy 7.txt, 4 - Persona 5.txt" + string.Format(PassedOverSharedSeveral, 4), plan.EarlierNote(), "the remark for two files that begin with 4");
 
             plan = PlanOntoAFullList("03 - One Piece 2", "04 - Final Fantasy 7", "04 - Persona 5");
             Check.Equal("03 - One Piece 2.txt", NameIn(plan, 2), "question 2");
             Check.Equal(
-                "03 - One Piece 2.txt, 04 - Final Fantasy 7.txt, 04 - Persona 5.txt" + string.Format(PassedOverSharedSeveral, 4), plan.Note,
+                "03 - One Piece 2.txt, 04 - Final Fantasy 7.txt, 04 - Persona 5.txt" + string.Format(PassedOverSharedSeveral, 4), plan.EarlierNote(),
                 "the remark names the file with a number of its own too");
 
             plan = PlanOntoAFullList("04 - Final Fantasy 7", "04 - Persona 5", "06 - Naruto");
             Check.Equal("06 - Naruto.txt", NameIn(plan, 6), "question 6");
-            Check.Equal("04 - Final Fantasy 7.txt, 04 - Persona 5.txt" + string.Format(PassedOverSharedSeveral, 4), plan.Note, "the file that is where its only number says is not named");
+            Check.Equal("04 - Final Fantasy 7.txt, 04 - Persona 5.txt" + string.Format(PassedOverSharedSeveral, 4), plan.EarlierNote(), "the file that is where its only number says is not named");
 
             // Where the shared number plainly is not the question's - the number each file was
             // taken by is written like another file's - nothing is said of the files that share it ...
-            Check.Equal(StartAtZero, PlanOf("12-00", "12-03").Note, "'12-00' and '12-03'");
+            Check.Equal(StartAtZero, PlanOf("12-00", "12-03").EarlierNote(), "'12-00' and '12-03'");
             plan = PlanOntoAFullList("05-2026 Quiz 03", "05-2026 Quiz 04");
             Check.Equal("05-2026 Quiz 03.txt", NameIn(plan, 3), "question 3");
             Check.Equal("05-2026 Quiz 04.txt", NameIn(plan, 4), "question 4");
-            Check.Equal(string.Empty, plan.Note, "'05-2026 Quiz 03' and '05-2026 Quiz 04'");
+            Check.Equal(string.Empty, plan.EarlierNote(), "'05-2026 Quiz 03' and '05-2026 Quiz 04'");
 
             // ... but of a file beside them that begins with another number.
             plan = PlanOf("12-00", "12-03", "11-05");
             Check.Equal("12-00.txt", NameIn(plan, 1), "question 1");
             Check.Equal("12-03.txt", NameIn(plan, 4), "question 4");
             Check.Equal("11-05.txt", NameIn(plan, 6), "question 6");
-            Check.Equal(StartAtZero + " 11-05.txt" + string.Format(PassedOverSharedOne, 6, 12), plan.Note, "the remark for '11-05'");
+            Check.Equal(StartAtZero + " 11-05.txt" + string.Format(PassedOverSharedOne, 6, 12), plan.EarlierNote(), "the remark for '11-05'");
 
             // A file that keeps the number it begins with, although its name ends in another, is
             // named as before - and titles beside the set no longer change where it goes.
@@ -1957,7 +1959,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "3-gatsu no Lion.txt, Akira 2.txt have no question number of their own in their names and were put at the first free places:"
                 + " Questions 13 and 14. 07 - Apollo 13.txt" + string.Format(ByItsStartOne, 7, 13),
-                plan.Note, "the remarks");
+                plan.EarlierNote(), "the remarks");
         }
 
         [Test]
@@ -1977,30 +1979,30 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 ImportPlan plan = PlanOntoAFullList(item.Name);
                 Check.Equal(item.Name + ".txt", NameIn(plan, item.Question), "'" + item.Name + "': the last number");
                 Check.Equal(
-                    item.Name + ".txt" + string.Format(ByLastOne, item.Question, item.Other), plan.Note, "'" + item.Name + "': the remark");
+                    item.Name + ".txt" + string.Format(ByLastOne, item.Question, item.Other), plan.EarlierNote(), "'" + item.Name + "': the remark");
             }
 
             // A number that no question has is no other number; nor is one that says the same question.
-            Check.Equal(string.Empty, PlanOntoAFullList("Area 88 05").Note, "'Area 88 05'");
-            Check.Equal(string.Empty, PlanOntoAFullList("Quiz 5 - 05").Note, "'Quiz 5 - 05'");
+            Check.Equal(string.Empty, PlanOntoAFullList("Area 88 05").EarlierNote(), "'Area 88 05'");
+            Check.Equal(string.Empty, PlanOntoAFullList("Quiz 5 - 05").EarlierNote(), "'Quiz 5 - 05'");
 
             // Several such files.
             ImportPlan several = PlanOntoAFullList("Final Fantasy 7 05", "Persona 5 06");
             Check.Equal("Final Fantasy 7 05.txt", NameIn(several, 5), "question 5");
             Check.Equal("Persona 5 06.txt", NameIn(several, 6), "question 6");
-            Check.Equal("Final Fantasy 7 05.txt, Persona 5 06.txt" + ByLastSeveral, several.Note, "the remark for two files");
+            Check.Equal("Final Fantasy 7 05.txt, Persona 5 06.txt" + ByLastSeveral, several.EarlierNote(), "the remark for two files");
 
             // Files with one number show which is meant when they are the greater part of the
             // numbered files ...
             several = PlanOntoAFullList("Naruto 07", "Bleach 08", "Final Fantasy 7 05");
             Check.Equal("Final Fantasy 7 05.txt", NameIn(several, 5), "question 5");
-            Check.Equal(string.Empty, several.Note, "two files with one number beside one with two");
+            Check.Equal(string.Empty, several.EarlierNote(), "two files with one number beside one with two");
 
             // ... and not when they are half of them or fewer.
             several = PlanOntoAFullList("Naruto 07", "Final Fantasy 7 05");
-            Check.Equal("Final Fantasy 7 05.txt" + string.Format(ByLastOne, 5, 7), several.Note, "one file with one number beside one with two");
+            Check.Equal("Final Fantasy 7 05.txt" + string.Format(ByLastOne, 5, 7), several.EarlierNote(), "one file with one number beside one with two");
             several = PlanOntoAFullList("Naruto 07", "Final Fantasy 7 05", "Persona 5 06");
-            Check.Equal("Final Fantasy 7 05.txt, Persona 5 06.txt" + ByLastSeveral, several.Note, "one file with one number beside two with two");
+            Check.Equal("Final Fantasy 7 05.txt, Persona 5 06.txt" + ByLastSeveral, several.EarlierNote(), "one file with one number beside two with two");
         }
 
         [Test]
@@ -2411,11 +2413,11 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("4 - Final Fantasy 7.txt", NameIn(plan, 7), "read by its last number");
             Check.Equal("Persona 5.txt", NameIn(plan, 5), "question 5");
             Check.Equal("Akira.txt", NameIn(plan, 1), "the file without a number takes the first free question");
-            Check.Contains("4 - Final Fantasy 7.txt" + string.Format(PassedOverOne, 7), plan.Note, "the remark names the file and the question");
+            Check.Contains("4 - Final Fantasy 7.txt" + string.Format(PassedOverOne, 7), plan.EarlierNote(), "the remark names the file and the question");
 
             plan = PlanOf("3 - Apollo 13", "Persona 5", "Akira 7");
             Check.Equal("3 - Apollo 13.txt", NameIn(plan, 13), "read by its last number");
-            Check.Equal("3 - Apollo 13.txt" + string.Format(PassedOverOne, 13), plan.Note, "the remark, and nothing else");
+            Check.Equal("3 - Apollo 13.txt" + string.Format(PassedOverOne, 13), plan.EarlierNote(), "the remark, and nothing else");
 
             // A set that is numbered at the end, with a title that begins with a number.
             var files = new List<string> { "7 Seeds 12" };
@@ -2423,50 +2425,50 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             plan = PlanOf(files.ToArray());
             Check.Equal("7 Seeds 12.txt", NameIn(plan, 12), "question 12");
             Check.Equal("Naruto 07.txt", NameIn(plan, 7), "question 7");
-            Check.Equal("7 Seeds 12.txt" + string.Format(PassedOverOne, 12), plan.Note, "the remark beside a set numbered at the end");
+            Check.Equal("7 Seeds 12.txt" + string.Format(PassedOverOne, 12), plan.EarlierNote(), "the remark beside a set numbered at the end");
 
             // Several such files.
             plan = PlanOf("3x3 Eyes 02", "11eyes 04", "Naruto 01", "Bleach 03", "Akira 05", "Monster 06");
             Check.Equal("3x3 Eyes 02.txt", NameIn(plan, 2), "question 2");
             Check.Equal("11eyes 04.txt", NameIn(plan, 4), "question 4");
-            Check.Equal("3x3 Eyes 02.txt, 11eyes 04.txt" + PassedOverSeveral, plan.Note, "the remark for two files");
+            Check.Equal("3x3 Eyes 02.txt, 11eyes 04.txt" + PassedOverSeveral, plan.EarlierNote(), "the remark for two files");
 
             // Only a number that a question could have is spoken of: 1 to 15, or 0 to 14 beside names that count from 0.
-            Check.Equal(string.Empty, PlanOf("88 - Area 03", "Naruto 01", "Bleach 02").Note, "'88 - Area 03' beside files numbered at the end");
-            Check.Equal(string.Empty, PlanOf("16 - Naruto 4", "Bleach 2", "Akira 3").Note, "a file that begins with 16");
-            Check.Equal(string.Empty, PlanOf("0 - Naruto 4", "Bleach 2", "Akira 3").Note, "a file that begins with 0 beside names that count from 1");
-            Check.Equal("15 - Naruto 4.txt" + string.Format(PassedOverOne, 4), PlanOf("15 - Naruto 4", "Bleach 2", "Akira 3").Note, "a file that begins with 15");
+            Check.Equal(string.Empty, PlanOf("88 - Area 03", "Naruto 01", "Bleach 02").EarlierNote(), "'88 - Area 03' beside files numbered at the end");
+            Check.Equal(string.Empty, PlanOf("16 - Naruto 4", "Bleach 2", "Akira 3").EarlierNote(), "a file that begins with 16");
+            Check.Equal(string.Empty, PlanOf("0 - Naruto 4", "Bleach 2", "Akira 3").EarlierNote(), "a file that begins with 0 beside names that count from 1");
+            Check.Equal("15 - Naruto 4.txt" + string.Format(PassedOverOne, 4), PlanOf("15 - Naruto 4", "Bleach 2", "Akira 3").EarlierNote(), "a file that begins with 15");
             Check.Equal(
                 StartAtZero + " 14 - Akira 02.txt" + string.Format(PassedOverOne, 3),
-                PlanOf("Naruto 00", "Bleach 01", "14 - Akira 02").Note, "a file that begins with 14 beside names that count from 0");
-            Check.Equal(StartAtZero, PlanOf("Naruto 00", "Bleach 01", "15 - Akira 02").Note, "a file that begins with 15 beside names that count from 0");
+                PlanOf("Naruto 00", "Bleach 01", "14 - Akira 02").EarlierNote(), "a file that begins with 14 beside names that count from 0");
+            Check.Equal(StartAtZero, PlanOf("Naruto 00", "Bleach 01", "15 - Akira 02").EarlierNote(), "a file that begins with 15 beside names that count from 0");
 
             // A file whose two numbers say the same question is where it says.
-            Check.Equal(string.Empty, PlanOf("3 - Naruto 3", "Bleach 2", "Akira 1").Note, "'3 - Naruto 3' read by its last number is question 3 all the same");
+            Check.Equal(string.Empty, PlanOf("3 - Naruto 3", "Bleach 2", "Akira 1").EarlierNote(), "'3 - Naruto 3' read by its last number is question 3 all the same");
 
             // Where the numbers in front count, this remark is not made (another one may be: see the next test).
-            Check.False(PlanOf("4 - Final Fantasy 7", "Persona 5").Note.Contains("not taken for"), "a file that keeps its number in front");
+            Check.False(PlanOf("4 - Final Fantasy 7", "Persona 5").EarlierNote().Contains("not taken for"), "a file that keeps its number in front");
             plan = PlanOf("00 - Naruto", "01 - Bleach", "02 - Akira");
-            Check.Equal(StartAtZero, plan.Note, "a set that counts from 0 in front: only that is said");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "a set that counts from 0 in front: only that is said");
 
             // Two files that begin with the same number are not numbered there, and are not named ...
             plan = PlanOf("12-00", "12-03");
-            Check.Equal(StartAtZero, plan.Note, "'12-00' and '12-03'");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "'12-00' and '12-03'");
 
             // ... but a file beside them that begins with a number of its own is.
             plan = PlanOf("12-00", "12-03", "5 - Naruto 9");
             Check.Equal("5 - Naruto 9.txt", NameIn(plan, 10), "counted from 0 like the two others");
             Check.Equal(
-                StartAtZero + " 5 - Naruto 9.txt" + string.Format(PassedOverSharedOne, 10, 12), plan.Note,
+                StartAtZero + " 5 - Naruto 9.txt" + string.Format(PassedOverSharedOne, 10, 12), plan.EarlierNote(),
                 "the remark names the third file only, with the reason that holds here");
 
             // A file with the word "Question" goes by the word and is not named; it does not count
             // as a second file that begins with the same number either.
-            Check.Equal(string.Empty, PlanOntoAFullList("05 - Question 7").Note, "'05 - Question 7'");
+            Check.Equal(string.Empty, PlanOntoAFullList("05 - Question 7").EarlierNote(), "'05 - Question 7'");
             plan = PlanOf("5 - Question 3", "5 - Naruto 9", "Akira 2", "Bleach 4");
             Check.Equal("5 - Question 3.txt", NameIn(plan, 3), "the word decides");
             Check.Equal("5 - Naruto 9.txt", NameIn(plan, 9), "read by its last number");
-            Check.Equal("5 - Naruto 9.txt" + string.Format(PassedOverOne, 9), plan.Note, "the file without the word is named");
+            Check.Equal("5 - Naruto 9.txt" + string.Format(PassedOverOne, 9), plan.EarlierNote(), "the file without the word is named");
 
             // A file that is only read again where the list has it is not named.
             bool[] full = Enumerable.Repeat(true, 15).ToArray();
@@ -2477,7 +2479,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("4 - Final Fantasy 7.txt", NameIn(plan, 3), "read again in its row");
             Check.Equal("Persona 5.txt", NameIn(plan, 5), "question 5");
             Check.Equal("Akira 9.txt", NameIn(plan, 9), "question 9");
-            Check.Equal(string.Empty, plan.Note, "nothing is said of a file that stays where it is");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing is said of a file that stays where it is");
         }
 
         [Test]
@@ -2488,7 +2490,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan plan = PlanOf("Akira 7", "Bleach", "Naruto", "Monster");
             Check.Equal("Akira 7.txt", NameIn(plan, 1), "name order");
             Check.True(NameIn(plan, 7) == null, "nothing went to question 7");
-            Check.Equal(InNameOrderCounts, plan.Note, "titles in the order of their names: nothing to remark");
+            Check.Equal(InNameOrderCounts, plan.EarlierNote(), "titles in the order of their names: nothing to remark");
 
             // Onto a full list such files are not imported, and the reason is not "no number from 1 to 15".
             plan = PlanOntoAFullList("Akira 7", "Bleach", "Naruto", "Monster");
@@ -2497,34 +2499,34 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 "Akira 7.txt, Bleach.txt, Monster.txt, Naruto.txt were not imported: their names have no question number that counts and no question was free."
                 + " Use a question's Browse... button to replace its file, or Clear All to start a new list."
                 + " Akira 7.txt" + NotTakenOne,
-                plan.Note, "the reason, and the remark about the number");
+                plan.EarlierNote(), "the reason, and the remark about the number");
 
             plan = PlanOntoAFullList("Top 10 anime", "Akira 7", "Bleach", "Naruto", "Monster");
-            Check.Contains("their names have no question number that counts and no question was free.", plan.Note, "the reason for five files");
-            Check.Contains(" Akira 7.txt, Top 10 anime.txt" + NotTakenSeveral, plan.Note, "the remark for two files, in the order of their names");
+            Check.Contains("their names have no question number that counts and no question was free.", plan.EarlierNote(), "the reason for five files");
+            Check.Contains(" Akira 7.txt, Top 10 anime.txt" + NotTakenSeveral, plan.EarlierNote(), "the remark for two files, in the order of their names");
 
             // A number no question has is no such number, and a name without a number neither.
-            Check.Equal(InNameOrderRange, PlanOf("Area 88", "Bleach", "Naruto").Note, "'Area 88'");
+            Check.Equal(InNameOrderRange, PlanOf("Area 88", "Bleach", "Naruto").EarlierNote(), "'Area 88'");
             plan = PlanOntoAFullList("Area 88", "Bleach", "Naruto");
-            Check.Contains("their names have no question number from 1 to 15 and no question was free", plan.Note, "files without a usable number");
-            Check.False(plan.Note.Contains("not taken for"), "nothing about a number that was not taken");
+            Check.Contains("their names have no question number from 1 to 15 and no question was free", plan.EarlierNote(), "files without a usable number");
+            Check.False(plan.EarlierNote().Contains("not taken for"), "nothing about a number that was not taken");
 
             // A file whose number another file has is "of its own", as before, and is not named again.
             plan = PlanOf("Question 05", "Persona 5");
-            Check.Contains("Persona 5.txt has no question number of its own in its name", plan.Note, "the remark about the title");
-            Check.False(plan.Note.Contains("not taken for"), "no second remark about that file");
+            Check.Contains("Persona 5.txt has no question number of its own in its name", plan.EarlierNote(), "the remark about the title");
+            Check.False(plan.EarlierNote().Contains("not taken for"), "no second remark about that file");
 
             // ... also when another number of its name was simply not counted.
             plan = PlanOf("Question 05", "Persona 5 Part 2", "Bleach", "Naruto");
             Check.Equal(
                 "Bleach.txt, Naruto.txt, Persona 5 Part 2.txt have no question number of their own in their names and were put at the first free places: Questions 1, 2 and 3.",
-                plan.Note, "a title with the number of another file and a second number");
+                plan.EarlierNote(), "a title with the number of another file and a second number");
 
             // A number in front has the remark of its own, and not this one as well.
             plan = PlanOf("03 - Bleach", "Akira", "Naruto", "Monster");
             Check.Equal(
                 InNameOrderCounts + " 03 - Bleach.txt begins with a number that was not taken for a question number: too few of the files chosen with it begin with a number of their own.",
-                plan.Note, "the remark about a number in front");
+                plan.EarlierNote(), "the remark about a number in front");
 
             // Two alike titles beside a set numbered in front: their numbers would turn the set's
             // counting round, so they are not taken - and the remark does not say "no number".
@@ -2532,46 +2534,46 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("01 - Naruto.txt", NameIn(plan, 1), "question 1");
             Check.Equal("02 - Bleach.txt", NameIn(plan, 2), "question 2");
             Check.False(plan.CountedFromZero, "the set in front counts from 1");
-            Check.Contains("Kaisen 0.txt, Kaisen 5.txt have no question number that counts in their names", plan.Note, "the two titles");
-            Check.Contains("Kaisen 5.txt" + NotTakenOne, plan.Note, "the 5 that was not taken");
+            Check.Contains("Kaisen 0.txt, Kaisen 5.txt have no question number that counts in their names", plan.EarlierNote(), "the two titles");
+            Check.Contains("Kaisen 5.txt" + NotTakenOne, plan.EarlierNote(), "the 5 that was not taken");
 
             // Files put at free places beside a numbered file: "that counts" when one of them begins with a number.
             plan = PlanOf("Question 1", "03 - Bleach", "Akira", "Naruto");
             Check.Equal(
                 "03 - Bleach.txt, Akira.txt, Naruto.txt have no question number that counts in their names and were put at the first free places: Questions 2, 3 and 4."
                 + " 03 - Bleach.txt begins with a number that was not taken for a question number: too few of the files chosen with it begin with a number of their own.",
-                plan.Note, "the files that were put at free places, and the one remark about the number in front");
+                plan.EarlierNote(), "the files that were put at free places, and the one remark about the number in front");
 
             // A number behind a number in front that no question has.
             plan = PlanOf("Question 2", "88 - Area 5", "Bleach", "Naruto", "Monster");
             Check.Equal(
                 "88 - Area 5.txt, Bleach.txt, Monster.txt, Naruto.txt have no question number that counts in their names and were put at the first free places: Questions 1, 3, 4 and 5."
                 + " 88 - Area 5.txt" + NotTakenOne,
-                plan.Note, "'88 - Area 5' beside a file with the word");
+                plan.EarlierNote(), "'88 - Area 5' beside a file with the word");
 
             // Beside a title that another file's number sets aside, the wording is "of their own".
             plan = PlanOf("Question 05", "Persona 5", "Akira 7", "Bleach", "Monster");
             Check.Equal(
                 "Akira 7.txt, Bleach.txt, Monster.txt, Persona 5.txt have no question number of their own in their names and were put at the first free places: Questions 1, 2, 3 and 4."
                 + " Akira 7.txt" + NotTakenOne,
-                plan.Note, "a title with the number of another file and a title with a number that was not taken");
+                plan.EarlierNote(), "a title with the number of another file and a title with a number that was not taken");
             plan = PlanOf("Question 1", "88 - Area", "Akira", "Bleach");
             Check.Equal(
                 "88 - Area.txt, Akira.txt, Bleach.txt have no question number from 1 to 15 in their names and were put at the first free places: Questions 2, 3 and 4.",
-                plan.Note, "a number in front that no question has is not remarked on");
+                plan.EarlierNote(), "a number in front that no question has is not remarked on");
 
             // Two files with numbers in front that were not counted.
             plan = PlanOf("03 - Bleach", "04 - Naruto", "Akira", "Monster", "Trigun");
             Check.Equal(
                 InNameOrderCounts + " 03 - Bleach.txt, 04 - Naruto.txt begin with numbers that were not taken for question numbers: too few of the files chosen with them begin with a number of their own.",
-                plan.Note, "the remark for two files");
+                plan.EarlierNote(), "the remark for two files");
 
             // Beside names that count from 0 the usable numbers are 0 to 14.
             plan = PlanOf("Question 00", "Question 01", "Top 15 anime", "Akira");
-            Check.Contains("Akira.txt, Top 15 anime.txt have no question number from 0 to 14 in their names", plan.Note, "the 15 of a title beside a set that counts from 0");
+            Check.Contains("Akira.txt, Top 15 anime.txt have no question number from 0 to 14 in their names", plan.EarlierNote(), "the 15 of a title beside a set that counts from 0");
             plan = PlanOf("Question 00", "Question 01", "Question 04", "Persona 4");
             Check.Equal("Question 04.txt", NameIn(plan, 5), "question 5");
-            Check.Contains("Persona 4.txt has no question number of its own in its name", plan.Note, "a title whose number, taken one higher, another file has");
+            Check.Contains("Persona 4.txt has no question number of its own in its name", plan.EarlierNote(), "a title whose number, taken one higher, another file has");
 
             // A file that is read again where it stands is not remarked on.
             bool[] full = Enumerable.Repeat(true, 15).ToArray();
@@ -2579,11 +2581,11 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             listed[1] = "C:\\q\\Akira 7.txt";
             plan = QuestionImport.Plan(new[] { "C:\\q\\Akira 7.txt" }, 15, AnyQuestion, full, listed);
             Check.Equal("Akira 7.txt", NameIn(plan, 2), "read again in its row");
-            Check.Equal(string.Empty, plan.Note, "nothing is said");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing is said");
             plan = QuestionImport.Plan(
                 new[] { "C:\\q\\Akira 7.txt", "C:\\q\\Bleach.txt", "C:\\q\\Naruto.txt", "C:\\q\\Monster.txt" }, 15, AnyQuestion, full, listed);
             Check.Equal("Akira 7.txt", NameIn(plan, 2), "read again in its row beside files without numbers");
-            Check.False(plan.Note.Contains("Akira 7.txt has a number"), "the file that stays where it is is not remarked on");
+            Check.False(plan.EarlierNote().Contains("Akira 7.txt has a number"), "the file that stays where it is is not remarked on");
         }
 
         [Test]
@@ -2594,63 +2596,63 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan plan = PlanOf("7 Seeds 01", "Naruto 02");
             Check.Equal("7 Seeds 01.txt", NameIn(plan, 7), "taken for the number it begins with");
             Check.Equal("Naruto 02.txt", NameIn(plan, 2), "question 2");
-            Check.Equal("7 Seeds 01.txt" + string.Format(ByItsStartOne, 7, 1), plan.Note, "the remark names both questions");
+            Check.Equal("7 Seeds 01.txt" + string.Format(ByItsStartOne, 7, 1), plan.EarlierNote(), "the remark names both questions");
 
             // The pair that cannot be told from it.
             plan = PlanOf("4 - Final Fantasy 7", "Persona 5");
             Check.Equal("4 - Final Fantasy 7.txt", NameIn(plan, 4), "question 4");
             Check.Equal("Persona 5.txt", NameIn(plan, 5), "question 5");
-            Check.Equal("4 - Final Fantasy 7.txt" + string.Format(ByItsStartOne, 4, 7), plan.Note, "the remark");
+            Check.Equal("4 - Final Fantasy 7.txt" + string.Format(ByItsStartOne, 4, 7), plan.EarlierNote(), "the remark");
 
             // One file alone, and two such files.
-            Check.Equal("4 - Final Fantasy 7.txt" + string.Format(ByItsStartOne, 4, 7), PlanOntoAFullList("4 - Final Fantasy 7").Note, "one file alone");
+            Check.Equal("4 - Final Fantasy 7.txt" + string.Format(ByItsStartOne, 4, 7), PlanOntoAFullList("4 - Final Fantasy 7").EarlierNote(), "one file alone");
             plan = PlanOf("7 Seeds 01", "11eyes 02", "Naruto 03", "Bleach 04");
             Check.Equal("7 Seeds 01.txt", NameIn(plan, 7), "question 7");
             Check.Equal("11eyes 02.txt", NameIn(plan, 11), "question 11");
-            Check.Equal("7 Seeds 01.txt, 11eyes 02.txt" + ByItsStartSeveral, plan.Note, "the remark for two files");
+            Check.Equal("7 Seeds 01.txt, 11eyes 02.txt" + ByItsStartSeveral, plan.EarlierNote(), "the remark for two files");
 
             // A batch that shows it is numbered in front: another file begins with its question
             // number and has no other one, and no file went by a number it does not begin with.
-            Check.Equal(string.Empty, PlanOf("4 - Final Fantasy 7", "05 - Bleach", "06 - Akira").Note, "beside files that are plainly numbered in front");
+            Check.Equal(string.Empty, PlanOf("4 - Final Fantasy 7", "05 - Bleach", "06 - Akira").EarlierNote(), "beside files that are plainly numbered in front");
 
-            Check.Equal(string.Empty, PlanOf("Question 3 v2", "4 - Final Fantasy 7", "05 - Bleach").Note, "a file with the word beside them changes nothing");
-            Check.Equal(StartAtZero, PlanOf("00 - Naruto 4", "01 - Bleach", "02 - Akira").Note, "beside files that are plainly numbered in front, from 0");
+            Check.Equal(string.Empty, PlanOf("Question 3 v2", "4 - Final Fantasy 7", "05 - Bleach").EarlierNote(), "a file with the word beside them changes nothing");
+            Check.Equal(StartAtZero, PlanOf("00 - Naruto 4", "01 - Bleach", "02 - Akira").EarlierNote(), "beside files that are plainly numbered in front, from 0");
 
             // Without such a file the batch does not show it ...
             Check.Equal(
                 "4 - Final Fantasy 7.txt, 9 - Persona 5.txt" + ByItsStartSeveral,
-                PlanOf("4 - Final Fantasy 7", "9 - Persona 5").Note, "two files that both carry a later number");
+                PlanOf("4 - Final Fantasy 7", "9 - Persona 5").EarlierNote(), "two files that both carry a later number");
 
             // ... and neither does a batch in which a file went by a number it does not begin with.
             plan = PlanOf("05 - Bleach", "7 Seeds 01", "Naruto 02");
             Check.Equal("7 Seeds 01.txt", NameIn(plan, 7), "question 7");
             Check.Equal("Naruto 02.txt", NameIn(plan, 2), "question 2");
-            Check.Equal("7 Seeds 01.txt" + string.Format(ByItsStartOne, 7, 1), plan.Note, "beside a file numbered in front and a file numbered at the end");
+            Check.Equal("7 Seeds 01.txt" + string.Format(ByItsStartOne, 7, 1), plan.EarlierNote(), "beside a file numbered in front and a file numbered at the end");
 
             // A file with the word "Question" shows nothing about the others.
             Check.Equal(
                 "4 - Final Fantasy 7.txt" + string.Format(ByItsStartOne, 4, 7),
-                PlanOf("Question 3 v2", "4 - Final Fantasy 7").Note, "beside a file with the word");
+                PlanOf("Question 3 v2", "4 - Final Fantasy 7").EarlierNote(), "beside a file with the word");
 
             // Only a later number that a question could have, and that is another number, is spoken of.
-            Check.Equal(string.Empty, PlanOf("4 - Area 88", "Persona 5").Note, "'4 - Area 88': no question has 88");
-            Check.Equal(string.Empty, PlanOf("4 - Final Fantasy 16", "Persona 5").Note, "a later 16");
-            Check.Equal("4 - Final Fantasy 15.txt" + string.Format(ByItsStartOne, 4, 15), PlanOf("4 - Final Fantasy 15", "Persona 5").Note, "a later 15");
-            Check.Equal(string.Empty, PlanOf("4 - Jujutsu Kaisen 0", "Persona 5").Note, "a later 0 beside names that count from 1");
-            Check.Equal(string.Empty, PlanOf("3 - Naruto 3", "Bleach 2").Note, "the same number twice");
+            Check.Equal(string.Empty, PlanOf("4 - Area 88", "Persona 5").EarlierNote(), "'4 - Area 88': no question has 88");
+            Check.Equal(string.Empty, PlanOf("4 - Final Fantasy 16", "Persona 5").EarlierNote(), "a later 16");
+            Check.Equal("4 - Final Fantasy 15.txt" + string.Format(ByItsStartOne, 4, 15), PlanOf("4 - Final Fantasy 15", "Persona 5").EarlierNote(), "a later 15");
+            Check.Equal(string.Empty, PlanOf("4 - Jujutsu Kaisen 0", "Persona 5").EarlierNote(), "a later 0 beside names that count from 1");
+            Check.Equal(string.Empty, PlanOf("3 - Naruto 3", "Bleach 2").EarlierNote(), "the same number twice");
 
             // Beside names that count from 0 both questions are one higher than the numbers.
             plan = PlanOf("00 - Naruto 4", "01 - Bleach", "Akira 6");
             Check.Equal("00 - Naruto 4.txt", NameIn(plan, 1), "question 1");
             Check.Equal("Akira 6.txt", NameIn(plan, 7), "question 7");
-            Check.Equal(StartAtZero + " 00 - Naruto 4.txt" + string.Format(ByItsStartOne, 1, 5), plan.Note, "the remark beside names that count from 0");
+            Check.Equal(StartAtZero + " 00 - Naruto 4.txt" + string.Format(ByItsStartOne, 1, 5), plan.EarlierNote(), "the remark beside names that count from 0");
             Check.Equal(
                 StartAtZero + " 00 - Naruto 14.txt" + string.Format(ByItsStartOne, 1, 15),
-                PlanOf("00 - Naruto 14", "01 - Bleach", "Akira 6").Note, "a later 14 beside names that count from 0");
-            Check.Equal(StartAtZero, PlanOf("00 - Naruto 15", "01 - Bleach", "Akira 6").Note, "a later 15 beside names that count from 0");
+                PlanOf("00 - Naruto 14", "01 - Bleach", "Akira 6").EarlierNote(), "a later 14 beside names that count from 0");
+            Check.Equal(StartAtZero, PlanOf("00 - Naruto 15", "01 - Bleach", "Akira 6").EarlierNote(), "a later 15 beside names that count from 0");
 
             // Two files that begin with the same number are not taken by it, and are not named.
-            Check.Equal(StartAtZero, PlanOf("12-00", "12-03").Note, "'12-00' and '12-03'");
+            Check.Equal(StartAtZero, PlanOf("12-00", "12-03").EarlierNote(), "'12-00' and '12-03'");
 
             // A file that is read again where the list has it is not named.
             bool[] full = Enumerable.Repeat(true, 15).ToArray();
@@ -2659,7 +2661,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             plan = QuestionImport.Plan(new[] { "C:\\q\\4 - Final Fantasy 7.txt", "C:\\q\\Persona 5.txt" }, 15, AnyQuestion, full, listed);
             Check.Equal("4 - Final Fantasy 7.txt", NameIn(plan, 3), "read again in its row");
             Check.Equal("Persona 5.txt", NameIn(plan, 5), "question 5");
-            Check.Equal(string.Empty, plan.Note, "nothing is said of a file that stays where it is");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing is said of a file that stays where it is");
         }
 
         [Test]
@@ -2684,7 +2686,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("Akira 7.txt", NameIn(plan, 7), "question 7");
             Check.Equal("Persona 5.txt", NameIn(plan, 1), "the title takes the first free question");
             Check.Equal(0, plan.Skipped.Count, "no file was left out");
-            Check.Equal("Persona 5.txt has no question number of its own in its name and was put at the first free place: Question 1.", plan.Note, "the remark");
+            Check.Equal("Persona 5.txt has no question number of its own in its name and was put at the first free place: Question 1.", plan.EarlierNote(), "the remark");
         }
 
         [Test]
@@ -2970,6 +2972,45 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "Answer -.5", ".5", "1", "2", "3");
+        }
+
+        [Test]
+        public static void ADashBehindABlankAndBeforeADigitIsAMinusSignAndNotTheSignOfALetter()
+        {
+            // "A -5" is not the letter A in front of a 5: a 5 on line 9 was read as choice A, which
+            // is minus five. Nothing is taken off such a choice, and the host is told that line 9
+            // is none of the choices.
+            string[] signed = { "A -5", "B 5", "C -10", "D 10" };
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "5", signed);
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "10", signed);
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "-5", signed);
+
+            // The whole line of the choice, or its letter, says which one is meant.
+            CheckAnswer(AnswerChoice.A, "A -5", signed);
+            CheckAnswer(AnswerChoice.B, "B 5", signed);
+            CheckAnswer(AnswerChoice.A, "A", signed);
+            CheckAnswer(AnswerChoice.C, "C", signed);
+
+            // The same for the other dashes people type for a minus sign, and for ".5".
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "5", "A \u20135", "B 5", "C \u201410", "D 10");
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, ".5", "A -.5", "B 5", "C -1", "D 1");
+
+            // With a blank on both sides the dash is the sign of the letter, as before ...
+            string[] spaced = { "A - 5", "B - 10", "C - 15", "D - 20" };
+            CheckAnswer(AnswerChoice.A, "5", spaced);
+            CheckAnswer(AnswerChoice.C, "15", spaced);
+            CheckAnswer(AnswerChoice.B, "B", spaced);
+
+            // ... and so it is without any blank, and in front of a word.
+            CheckAnswer(AnswerChoice.A, "5", "A-5", "B-10", "C-15", "D-20");
+            CheckAnswer(AnswerChoice.B, "Bleach", "A -Naruto", "B -Bleach", "C -Akira", "D -Monster");
+
+            // Line 9 is read in the same way: "A -5" was taken for choice A with the text 5.
+            string[] numbers = { "5", "-5", "10", "0" };
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "A -5", numbers);
+            CheckRefused(QuestionFileProblem.AnswerNotAChoice, NoChoice, "B -5", numbers);
+            CheckAnswer(AnswerChoice.A, "A - 5", numbers);
+            CheckAnswer(AnswerChoice.B, "B: -5", numbers);
         }
 
         [Test]
@@ -3509,7 +3550,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "2 of the chosen files are named for Question 5: Question 05 xxxxxxxxxxx...xxxx first.txt was used and"
                 + " Question 05 yyyyyyyyyyy...yyy second.txt was left out.",
-                plan.Note,
+                plan.EarlierNote(),
                 "the remark gives both names by their beginning and end");
             Check.Sequence(new[] { "C:\\q\\" + second }, plan.Skipped, "the file that was left out, under its whole name");
         }
@@ -3581,7 +3622,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             Check.Equal(set.Length, plan.Slots.Count(s => s != null), what + ": the title is not imported");
-            Check.Equal(title + ".txt" + NotImportedOwn, plan.Note, what + ": the remark");
+            Check.Equal(title + ".txt" + NotImportedOwn, plan.EarlierNote(), what + ": the remark");
         }
 
         [Test]
@@ -3680,13 +3721,13 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan mixed = PlanOntoAFullList("1 Naruto", "2 Bleach", "02 Haikyu", "03 Akira", "04 Monster");
             Check.Equal(
                 "2 of the chosen files are named for Question 2: 2 Bleach.txt was used and 02 Haikyu.txt was left out.",
-                mixed.Note, "zeros at some of the single digits only: both files stay named for the question");
+                mixed.EarlierNote(), "zeros at some of the single digits only: both files stay named for the question");
 
             // Fewer than a quarter of the others must have the same signs. Here it is one of four.
             ImportPlan quarter = PlanOntoAFullList("1 - Naruto", "2 - Bleach", "3 - Akira", "7 - Monster", "5 Centimeters per Second", "7 Seeds");
             Check.Equal(
                 "2 of the chosen files are named for Question 7: 7 Seeds.txt was used and 7 - Monster.txt was left out.",
-                quarter.Note, "a quarter of the others have the signs of the title");
+                quarter.EarlierNote(), "a quarter of the others have the signs of the title");
         }
 
         [Test]
@@ -3728,19 +3769,19 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] nine = { "Naruto 00", "Bleach 01", "Bleach 02", "Akira 03", "Akira 04", "Monster 05", "Monster 06", "Gundam 07", "Lupin 08" };
             ImportPlan plan = PlanOf(nine);
             CheckSet(plan, nine, 1, "two of nine files");
-            Check.Equal(StartAtZero, plan.Note, "two of nine files: the remark");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "two of nine files: the remark");
 
             // A set of half of the bare numbers decides, one of less than half does not.
             CheckGivesWay("Persona 02", new[] { "Quiz 01", "Quiz 02", "Akira 03" }, new[] { 1, 2, 3 }, "two of four files");
             string[] five = { "Naruto 00", "Bleach 01", "Bleach 02", "Akira 03", "Monster 04" };
             plan = PlanOf(five);
             CheckSet(plan, five, 1, "two of five files");
-            Check.Equal(StartAtZero, plan.Note, "two of five files: the remark");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "two of five files: the remark");
 
             // A set of a quarter keeps its say where the way of writing decides for the others.
             plan = PlanOntoAFullList("Quiz_05", "Quiz_08", "Top 15 anime", "11eyes", "Persona 5");
             Check.Equal("Quiz_05.txt", NameIn(plan, 5), "question 5");
-            Check.Equal("Persona 5.txt" + NotImportedOwn, plan.Note, "the title gives way to the file of the set");
+            Check.Equal("Persona 5.txt" + NotImportedOwn, plan.EarlierNote(), "the title gives way to the file of the set");
         }
 
         [Test]
@@ -3762,13 +3803,13 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] nine = { "Quiz 00", "Quiz 01", "Monster 02", "Gundam 03", "04 - Naruto", "05 - Bleach", "06 - Akira", "Lupin 07", "Trigun 08" };
             plan = PlanOf(nine);
             CheckSet(plan, nine, 1, "a third in front beside a pair");
-            Check.Equal(StartAtZero, plan.Note, "a third in front beside a pair: the remark");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "a third in front beside a pair: the remark");
 
             // A 0 without a leading zero beside numbers with one is a 0 all the same.
             string[] mixed = { "0 - Naruto", "01 - Bleach", "02 - Akira" };
             plan = PlanOf(mixed);
             CheckSet(plan, mixed, 1, "'0', '01' and '02'");
-            Check.Equal(StartAtZero, plan.Note, "'0', '01' and '02': the remark");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "'0', '01' and '02': the remark");
 
             // A number in front that is kept holds its question also against the file of a set.
             CheckGivesWay("Quiz 07", new[] { "05 - Naruto", "Quiz 06", "07 - Bleach" }, new[] { 5, 6, 7 }, "a number in front that is kept");
@@ -3776,7 +3817,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // Where the names count from 0, nothing is said of a 0 that gave way.
             plan = PlanOntoAFullList("Quiz 00", "Quiz 01", "0 kara");
             Check.Equal("Quiz 00.txt", NameIn(plan, 1), "question 1");
-            Check.Equal(StartAtZero + " 0 kara.txt" + NotImportedOwn, plan.Note, "a title with a 0 beside a set that counts from 0");
+            Check.Equal(StartAtZero + " 0 kara.txt" + NotImportedOwn, plan.EarlierNote(), "a title with a 0 beside a set that counts from 0");
         }
 
         [Test]
@@ -3794,7 +3835,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] three = { "Naruto 0", "Bleach 1", "Akira 2 final" };
             ImportPlan plan = PlanOf(three);
             CheckSet(plan, three, 1, "one of two others");
-            Check.Equal(StartAtZero, plan.Note, "one of two others: the remark");
+            Check.Equal(StartAtZero, plan.EarlierNote(), "one of two others: the remark");
         }
 
         [Test]
@@ -3804,7 +3845,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // front, so the numbers in front stand and the two others have no number of their own.
             ImportPlan plan = PlanOntoAFullList("01 - Naruto", "02 - Bleach", "02 - Akira", "03 - Monster", "Quiz 03 - Lupin", "Quiz 03 - Trigun");
             Check.Equal("03 - Monster.txt", NameIn(plan, 3), "question 3");
-            Check.Contains("Quiz 03 - Lupin.txt, Quiz 03 - Trigun.txt were not imported: their names have no question number of their own", plan.Note, "the two others");
+            Check.Contains("Quiz 03 - Lupin.txt, Quiz 03 - Trigun.txt were not imported: their names have no question number of their own", plan.EarlierNote(), "the two others");
 
             // Of more files than questions, half of the questions are enough.
             string[] eight = SetOf(1, 8, (i, topic) => topic + " " + i.ToString("00"));
@@ -3819,22 +3860,22 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // written like another file's ...
             ImportPlan plan = PlanOf("7 Seeds 05 final", "Naruto 06 final", "Bleach 08 final");
             Check.Equal("7 Seeds 05 final.txt", NameIn(plan, 5), "question 5");
-            Check.Equal("7 Seeds 05 final.txt" + string.Format(PassedOverOne, 5), plan.Note, "the remark beside files with the same word behind");
+            Check.Equal("7 Seeds 05 final.txt" + string.Format(PassedOverOne, 5), plan.EarlierNote(), "the remark beside files with the same word behind");
 
             // ... and a file with the word "Question" does not share it.
             plan = PlanOf("5 - Question 3", "5 - Naruto 9 final", "Akira 2 final", "Bleach 4 final");
             Check.Equal("5 - Naruto 9 final.txt", NameIn(plan, 9), "question 9");
-            Check.Equal("5 - Naruto 9 final.txt" + string.Format(PassedOverOne, 9), plan.Note, "the remark beside a file with the word");
+            Check.Equal("5 - Naruto 9 final.txt" + string.Format(PassedOverOne, 9), plan.EarlierNote(), "the remark beside a file with the word");
 
             // The number of the last question is a number a question could have.
             plan = PlanOntoAFullList("Akira 15", "Bleach", "Naruto");
-            Check.Contains(" have no question number that counts and no question was free.", plan.Note, "a 15 that was not taken");
-            Check.Contains(" Akira 15.txt" + NotTakenOne, plan.Note, "the remark about the 15");
+            Check.Contains(" have no question number that counts and no question was free.", plan.EarlierNote(), "a 15 that was not taken");
+            Check.Contains(" Akira 15.txt" + NotTakenOne, plan.EarlierNote(), "the remark about the 15");
 
             // Beside a list that counts from 0 both questions are one higher than the numbers.
             plan = PlanOntoAListFromZero("S01E03");
             Check.Equal("S01E03.txt", NameIn(plan, 4), "question 4");
-            Check.Contains("S01E03.txt" + string.Format(ByLastOne, 4, 2), plan.Note, "the remark onto a list that counts from 0");
+            Check.Contains("S01E03.txt" + string.Format(ByLastOne, 4, 2), plan.EarlierNote(), "the remark onto a list that counts from 0");
 
             // A file that is read again where the list has it is not named for its other number.
             bool[] full = Enumerable.Repeat(true, 15).ToArray();
@@ -3842,7 +3883,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             listed[2] = "C:\\q\\Final Fantasy 7 05.txt";
             plan = QuestionImport.Plan(new[] { "C:\\q\\Final Fantasy 7 05.txt" }, 15, AnyQuestion, full, listed);
             Check.Equal("Final Fantasy 7 05.txt", NameIn(plan, 3), "read again in its row");
-            Check.Equal(string.Empty, plan.Note, "nothing is said of a file that stays where it is");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing is said of a file that stays where it is");
         }
 
         [Test]
@@ -3851,23 +3892,23 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // Both names begin with a number, but one was taken by its last: they are not numbered at one place.
             ImportPlan plan = PlanOf("16 - Naruto 1", "10 - Bleach 2");
             Check.Equal("16 - Naruto 1.txt", NameIn(plan, 1), "question 1");
-            Check.Equal("10 - Bleach 2.txt" + string.Format(ByItsStartOne, 10, 2), plan.Note, "a file taken by its start beside one taken by its end");
+            Check.Equal("10 - Bleach 2.txt" + string.Format(ByItsStartOne, 10, 2), plan.EarlierNote(), "a file taken by its start beside one taken by its end");
 
             // One file that begins with its only number is enough, also where the names count from 0.
-            Check.Equal(StartAtZero, PlanOf("00 - Naruto 4", "01 - Bleach").Note, "one file with one number in front, from 0");
+            Check.Equal(StartAtZero, PlanOf("00 - Naruto 4", "01 - Bleach").EarlierNote(), "one file with one number in front, from 0");
 
             // At the end and in between are two places.
             plan = PlanOf("S01E03", "Naruto 02", "Bleach 03");
             Check.Equal("S01E03.txt", NameIn(plan, 1), "question 1");
             Check.Equal(
                 "S01E03.txt was taken for Question 1 by the first number in its name, and not for Question 3 by the last.",
-                plan.Note, "a number in between beside two at the end");
+                plan.EarlierNote(), "a number in between beside two at the end");
 
             // A file that begins with another number is none of those with one number only.
             plan = PlanOf("7 Seeds 12", "Naruto 08", "Final Fantasy 7 05");
             Check.Equal(
                 "7 Seeds 12.txt" + string.Format(PassedOverOne, 12) + " Final Fantasy 7 05.txt" + string.Format(ByLastOne, 5, 7),
-                plan.Note, "one file with one number beside two with two");
+                plan.EarlierNote(), "one file with one number beside two with two");
         }
 
         [Test]
@@ -3923,8 +3964,8 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // Two of four files are a set and decide; "Area 88" is like a file without a number.
             ImportPlan plan = PlanOntoAFullList("Quiz 01", "Quiz 02", "Akira 03", "Persona 02", "Area 88");
             Check.Equal("Quiz 02.txt", NameIn(plan, 2), "question 2");
-            Check.Contains("Area 88.txt, Persona 02.txt were not imported: ", plan.Note, "the two titles");
-            Check.False(plan.Note.Contains("are named for Question 2"), "'Persona 02' gives way to the file of the set");
+            Check.Contains("Area 88.txt, Persona 02.txt were not imported: ", plan.EarlierNote(), "the two titles");
+            Check.False(plan.EarlierNote().Contains("are named for Question 2"), "'Persona 02' gives way to the file of the set");
 
             // The 15 is a bare number like the others: two of five are less than half, and the
             // way of writing tells "Akira 03" from "Persona 3".
@@ -3940,7 +3981,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             }
 
             // Names that say themselves that they count from 0 do not go by the list.
-            Check.Equal(StartAtZero, PlanOntoAListFromZero("Quiz 00", "Quiz 01").Note, "names from 0 onto a list that counts from 0");
+            Check.Equal(StartAtZero, PlanOntoAListFromZero("Quiz 00", "Quiz 01").EarlierNote(), "names from 0 onto a list that counts from 0");
 
             // A complete set replaces the list and is read by its own numbers, whatever the list counts from.
             string[] set = SetOf(1, 14, (i, topic) => "Quiz " + i.ToString("00") + " - " + topic);
@@ -3997,8 +4038,8 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // "Question 3" has the question, but only one of the files begins with a 3.
             ImportPlan plan = PlanOf("01 - Naruto", "02 - Bleach", "04 - Monster", "Question 3", "3-gatsu no Lion 7");
             Check.Equal("Question 3.txt", NameIn(plan, 3), "question 3");
-            Check.Contains("3-gatsu no Lion 7.txt begins with a number that was not taken for its question number", plan.Note, "the file is named");
-            Check.False(plan.Note.Contains("begins with the same number"), "no two files begin with the same number");
+            Check.Contains("3-gatsu no Lion 7.txt begins with a number that was not taken for its question number", plan.EarlierNote(), "the file is named");
+            Check.False(plan.EarlierNote().Contains("begins with the same number"), "no two files begin with the same number");
         }
 
         [Test]
@@ -4008,7 +4049,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // number only: the batch shows what is meant.
             ImportPlan plan = PlanOf("Naruto (07)", "Bleach 08", "Final Fantasy 7 05");
             Check.Equal("Final Fantasy 7 05.txt", NameIn(plan, 5), "question 5");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
         }
 
         /// <summary>A question file, or for a name that ends in "!" a file that is none.</summary>
@@ -4030,7 +4071,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] paths = names.Select(n => "C:\\q\\" + n + ".txt").ToArray();
             ImportPlan plan = QuestionImport.Plan(paths, 15, UsableOrNot, taken, listed);
             ImportPlan turned = QuestionImport.Plan(paths.Reverse(), 15, UsableOrNot, taken, listed);
-            Check.Equal(plan.Note, turned.Note, "the same remark from the other end");
+            Check.Equal(plan.EarlierNote(), turned.EarlierNote(), "the same remark from the other end");
             return plan;
         }
 
@@ -4066,7 +4107,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 
             // Two of them alone, too; both numbers could be meant, and the host is told.
             ImportPlan plan = CheckPlaces(new[] { "Final Fantasy 7 03", "Final Fantasy 10 04" }, "3=Final Fantasy 7 03", "4=Final Fantasy 10 04");
-            Check.Equal("Final Fantasy 7 03.txt, Final Fantasy 10 04.txt" + ByLastSeveral, plan.Note, "the remark");
+            Check.Equal("Final Fantasy 7 03.txt, Final Fantasy 10 04.txt" + ByLastSeveral, plan.EarlierNote(), "the remark");
 
             // Files with the word "Question" do not make a set of them.
             CheckPlaces(
@@ -4089,7 +4130,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 new[] { "Gundam 00 - 14", "Gundam - 10", "Bleach - 13", "Pokemon - 07" },
                 "7=Pokemon - 07", "10=Gundam - 10", "13=Bleach - 13", "14=Gundam 00 - 14");
             Check.False(plan.CountedFromZero, "not counted from 0");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
             CheckPlaces(new[] { "Yakuza 0 05", "Yakuza 06", "Naruto 07", "Bleach 08" }, "5=Yakuza 0 05", "6=Yakuza 06", "7=Naruto 07", "8=Bleach 08");
         }
 
@@ -4145,7 +4186,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal("07_Haikyu fixed.txt", NameIn(plan, 7), "the corrected file");
             Check.Equal("15 - Baccano.txt", NameIn(plan, 15), "question 15");
             Check.Contains(
-                "2 of the chosen files are named for Question 7: 07_Haikyu fixed.txt was used and 07 - Haikyu!.txt was left out.", plan.Note, "the remark");
+                "2 of the chosen files are named for Question 7: 07_Haikyu fixed.txt was used and 07 - Haikyu!.txt was left out.", plan.EarlierNote(), "the remark");
 
             // Also where a question is free: the corrected file is not put there.
             plan = PlanOntoAListWith(NothingHeld, false, With(set.Take(14).ToArray(), "07 Haikyu fixed"));
@@ -4161,7 +4202,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 
             // An unusable file takes nothing from an unusable one, and a usable one of the set is enough.
             plan = CheckPlaces(new[] { "05. Naruto!", "05 Akira!", "06. Bleach" }, "5=05. Naruto!", "6=06. Bleach");
-            Check.Equal("05 Akira!.txt" + NotImportedOwn, plan.Note, "the unusable file gives way");
+            Check.Equal("05 Akira!.txt" + NotImportedOwn, plan.EarlierNote(), "the unusable file gives way");
             CheckPlaces(new[] { "05. Naruto!", "05. Akira", "05 Monster", "06. Bleach", "07. Lupin" }, "5=05. Akira", "6=06. Bleach", "7=07. Lupin");
         }
 
@@ -4191,7 +4232,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan plan = PlanOf(With(set, "Haikyu (7) - Copy"));
             CheckSet(plan, set, 1, "a copy");
             Check.Equal(null, NameIn(plan, 15), "question 15 stays free");
-            Check.Equal("2 of the chosen files are named for Question 7: Haikyu (7).txt was used and Haikyu (7) - Copy.txt was left out." + gap, plan.Note, "the remark for a copy");
+            Check.Equal("2 of the chosen files are named for Question 7: Haikyu (7).txt was used and Haikyu (7) - Copy.txt was left out." + gap, plan.EarlierNote(), "the remark for a copy");
 
             // Written with other signs, or with a zero: the same words and the same numbers.
             set = SetOf(1, 14, (i, topic) => i + ". " + topic);
@@ -4200,7 +4241,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 plan = PlanOf(With(set, second));
                 CheckSet(plan, set, 1, second);
                 Check.Equal(null, NameIn(plan, 15), second + ": question 15 stays free");
-                Check.Equal("2 of the chosen files are named for Question 1: 1. Naruto.txt was used and " + second + ".txt was left out." + gap, plan.Note, second);
+                Check.Equal("2 of the chosen files are named for Question 1: 1. Naruto.txt was used and " + second + ".txt was left out." + gap, plan.EarlierNote(), second);
             }
 
             // Other words, another order or a number only: no second version.
@@ -4226,7 +4267,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             foreach (string ending in endings)
             {
                 ImportPlan plan = CheckPlaces(new[] { "Quiz 05" + ending }, "5=Quiz 05" + ending);
-                Check.Equal(string.Empty, plan.Note, "nothing to remark for" + ending);
+                Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark for" + ending);
             }
 
             // No ending of that kind: the last number counts, and the host is told.
@@ -4251,7 +4292,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         {
             // Three can be versions of one file; they are not three files without a number of their own.
             ImportPlan plan = CheckPlaces(new[] { "Quiz 05", "quiz 05 v2", "QUIZ 05 v3" }, "5=Quiz 05");
-            Check.Equal("3 of the chosen files are named for Question 5: Quiz 05.txt was used and quiz 05 v2.txt, QUIZ 05 v3.txt were left out.", plan.Note, "the remark");
+            Check.Equal("3 of the chosen files are named for Question 5: Quiz 05.txt was used and quiz 05 v2.txt, QUIZ 05 v3.txt were left out.", plan.EarlierNote(), "the remark");
 
             // Files of one name in two folders are no versions: one number in three files says little.
             plan = QuestionImport.Plan(
@@ -4263,19 +4304,19 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] volumes = Enumerable.Range(1, 15).Select(i => "Naruto 2 v" + i.ToString("00")).ToArray();
             plan = PlanOf(volumes);
             CheckSet(plan, volumes, 1, "fifteen volumes");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
         }
 
         [Test]
         public static void ANumberInBracketsAtTheEndIsThatOfACopyWhereTheOthersHaveNone()
         {
             ImportPlan plan = CheckPlaces(new[] { "Naruto 04", "Bleach 05", "Quiz 03 (1)" }, "3=Quiz 03 (1)", "4=Naruto 04", "5=Bleach 05");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
             CheckPlaces(new[] { "Quiz 05", "Quiz 05 (1)", "Quiz 06", "Quiz 07" }, "5=Quiz 05", "6=Quiz 06", "7=Quiz 07");
 
             // Half of the files end in one, or one file is chosen alone: it can be the question's.
             plan = CheckPlaces(new[] { "Naruto 04", "Quiz 03 (1)" }, "1=Quiz 03 (1)", "4=Naruto 04");
-            Check.Equal("Quiz 03 (1).txt" + string.Format(ByLastOne, 1, 3), plan.Note, "the remark");
+            Check.Equal("Quiz 03 (1).txt" + string.Format(ByLastOne, 1, 3), plan.EarlierNote(), "the remark");
             CheckPlaces(new[] { "Naruto 2 (1)", "Bleach 5 (2)", "Akira 7 (3)", "Monster (4)" }, "1=Naruto 2 (1)", "2=Bleach 5 (2)", "3=Akira 7 (3)", "4=Monster (4)");
 
             // The bracket behind "Copy" is that of a copy and does not count among them.
@@ -4288,10 +4329,10 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] set = Enumerable.Range(1, 15).Select(i => i == 1 ? "Quiz 1" : "Quiz 1 (" + i + ")").ToArray();
             ImportPlan plan = PlanOf(set);
             CheckSet(plan, set, 1, "'Quiz 1' to 'Quiz 1 (15)'");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
 
             plan = CheckPlaces(new[] { "Quiz 1", "Quiz 1 (2)", "Quiz 1 (3)" }, "1=Quiz 1", "2=Quiz 1 (2)", "3=Quiz 1 (3)");
-            Check.Equal(string.Empty, plan.Note, "three files: nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "three files: nothing to remark");
 
             // Capitals make no other name.
             CheckPlaces(
@@ -4310,16 +4351,16 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             ImportPlan plan = CheckPlaces(
                 new[] { "Anime Quiz (10)", "Anime Quiz (04)", "Anime Quiz (03)", "Anime Quiz (14) (2)" },
                 "2=Anime Quiz (14) (2)", "3=Anime Quiz (03)", "4=Anime Quiz (04)", "10=Anime Quiz (10)");
-            Check.Equal("Anime Quiz (14) (2).txt" + string.Format(ByLastOne, 2, 14), plan.Note, "the remark");
+            Check.Equal("Anime Quiz (14) (2).txt" + string.Format(ByLastOne, 2, 14), plan.EarlierNote(), "the remark");
 
             // Without brackets the files with one number show what is meant.
             plan = CheckPlaces(new[] { "Naruto 03", "Bleach 04", "Final Fantasy 7 05" }, "3=Naruto 03", "4=Bleach 04", "5=Final Fantasy 7 05");
-            Check.Equal(string.Empty, plan.Note, "no brackets");
+            Check.Equal(string.Empty, plan.EarlierNote(), "no brackets");
 
             string[] set = SetOf(1, 15, (i, topic) => (i == 3 ? "Persona 5" : topic) + " (" + i + ")");
             plan = PlanOf(set);
             CheckSet(plan, set, 1, "a whole set");
-            Check.Equal(string.Empty, plan.Note, "a whole set gets no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "a whole set gets no remark");
         }
 
         [Test]
@@ -4341,7 +4382,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 "2026-05-01.txt was not imported: its name has no question number that counts and no question was free."
                 + " Use a question's Browse... button to replace its file, or Clear All to start a new list."
                 + " 2026-05-01.txt has a date in its name: its day and month are not taken for question numbers.",
-                plan.Note, "a date alone");
+                plan.EarlierNote(), "a date alone");
 
             // No date: the signs differ, or there are more digits.
             Check.Equal("Naruto 2026-05.03.txt", NameIn(PlanOntoAFullList("Naruto 2026-05.03"), 3), "two signs");
@@ -4352,7 +4393,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] set = SetOf(1, 15, (i, topic) => topic + " " + i.ToString("00") + " 2026-05-" + (i + 3).ToString("00"));
             plan = PlanOf(set);
             CheckSet(plan, set, 1, "a set with dates");
-            Check.Equal(string.Empty, plan.Note, "a set with dates gets no remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "a set with dates gets no remark");
 
             // The date shows which files are of one set: "Code Geass R2" is a title beside them.
             set = SetOf(1, 14, (i, topic) => topic + " " + i + " 2026-05-01");
@@ -4372,7 +4413,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] set = Enumerable.Range(1, 15).Select(i => "Anime Questions 2 - " + i.ToString("00")).ToArray();
             ImportPlan plan = PlanOf(set);
             CheckSet(plan, set, 1, "'Anime Questions 2 - 01' to '- 15'");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
 
             set = SetOf(1, 15, (i, topic) => "Questions 2 - " + i.ToString("00") + " " + (i == 9 ? "Persona 5" : topic));
             CheckSet(PlanOf(set), set, 1, "with topics, one of them with a number");
@@ -4407,7 +4448,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         {
             var held = new Dictionary<int, string> { { 9, "05 - Akira" }, { 10, "06 - Bleach" } };
             ImportPlan plan = CheckPlaces(held, true, new[] { "05 - Akira", "06 - Bleach", "5. Naruto" }, "5=5. Naruto", "9=05 - Akira", "10=06 - Bleach");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
 
             held = new Dictionary<int, string> { { 9, "Quiz 05 - Akira" }, { 10, "Quiz 06 - Bleach" } };
             CheckPlaces(held, true, new[] { "Quiz 05 - Akira", "Quiz 06 - Bleach", "Persona 5" }, "5=Persona 5", "9=Quiz 05 - Akira", "10=Quiz 06 - Bleach");
@@ -4423,7 +4464,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // At the question its number names it keeps it.
             held = new Dictionary<int, string> { { 5, "Anime Quiz 05" }, { 6, "Anime Quiz 06" } };
             plan = CheckPlaces(held, true, new[] { "Anime Quiz 05", "Anime Quiz 06", "Anime Quiz 07", "Persona 5" }, "5=Anime Quiz 05", "6=Anime Quiz 06", "7=Anime Quiz 07");
-            Check.Equal("Persona 5.txt" + NotImportedOwn, plan.Note, "the title gives way");
+            Check.Equal("Persona 5.txt" + NotImportedOwn, plan.EarlierNote(), "the title gives way");
 
             // A file with the word is not one of the files whose half must carry a number.
             held = new Dictionary<int, string> { { 9, "Question 05" } };
@@ -4452,7 +4493,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             // (One of the two is read again where it stands: only the other was taken one higher.)
             Check.Contains(
                 "The numbers in the file names start at 0, so the numbered file that is new in the list was taken for the question one higher than the number in the name.",
-                again.Note, "the remark");
+                again.EarlierNote(), "the remark");
         }
 
         [Test]
@@ -4461,7 +4502,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             var held = new Dictionary<int, string> { { 15, "Jujutsu Kaisen 0" } };
             ImportPlan plan = CheckPlaces(held, true, new[] { "Jujutsu Kaisen 0", "Anime Quiz 5" }, "5=Anime Quiz 5", "15=Jujutsu Kaisen 0");
             Check.False(plan.CountedFromZero, "not counted from 0");
-            Check.Equal(string.Empty, plan.Note, "nothing to remark");
+            Check.Equal(string.Empty, plan.EarlierNote(), "nothing to remark");
             CheckPlaces(held, true, new[] { "Jujutsu Kaisen 0", "Naruto 5", "Bleach 6" }, "5=Naruto 5", "6=Bleach 6", "15=Jujutsu Kaisen 0");
 
             // Its other numbers have their say: with a 15 the names do not count from 0.
@@ -4509,11 +4550,11 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         {
             // Earlier tests write these names with "final" and "v2", which are taken off now.
             ImportPlan plan = PlanOf("7 Seeds 05 special", "Naruto 06 special", "Bleach 08 special");
-            Check.Equal("7 Seeds 05 special.txt" + string.Format(PassedOverOne, 5), plan.Note, "the number in front of one file");
+            Check.Equal("7 Seeds 05 special.txt" + string.Format(PassedOverOne, 5), plan.EarlierNote(), "the number in front of one file");
             plan = PlanOf("5 - Question 3", "5 - Naruto 9 special", "Akira 2 special", "Bleach 4 special");
-            Check.Equal("5 - Naruto 9 special.txt" + string.Format(PassedOverOne, 9), plan.Note, "beside a file with the word");
+            Check.Equal("5 - Naruto 9 special.txt" + string.Format(PassedOverOne, 9), plan.EarlierNote(), "beside a file with the word");
             plan = CheckPlaces(new[] { "Quiz 04 R2", "Quiz 05 R2", "Quiz 06 R2" }, "4=Quiz 04 R2", "5=Quiz 05 R2", "6=Quiz 06 R2");
-            Check.Equal(string.Empty, plan.Note, "the same last number in every name");
+            Check.Equal(string.Empty, plan.EarlierNote(), "the same last number in every name");
 
             // As many are numbered alike by the last numbers as by the first: the last stand.
             CheckPlaces(
@@ -4533,11 +4574,11 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             })
             {
                 ImportPlan plan = PlanOntoAFullList(one.Name, one.With);
-                Check.Contains(one.Name + ".txt", plan.Note, one.Name + ": named as a new file");
+                Check.Contains(one.Name + ".txt", plan.EarlierNote(), one.Name + ": named as a new file");
                 var held = new Dictionary<int, string> { { one.Question, one.Name } };
                 plan = PlanOntoAListWith(held, true, one.Name, one.With);
                 Check.Equal(one.Name + ".txt", NameIn(plan, one.Question), one.Name);
-                Check.False(plan.Note.Contains(one.Name), one.Name + ": not named: " + plan.Note);
+                Check.False(plan.EarlierNote().Contains(one.Name), one.Name + ": not named: " + plan.EarlierNote());
             }
         }
 
@@ -4549,7 +4590,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             foreach (int[] order in new[] { new[] { 0, 1, 2 }, new[] { 1, 0, 2 }, new[] { 2, 1, 0 }, new[] { 2, 0, 1 } })
             {
                 ImportPlan plan = QuestionImport.Plan(order.Select(i => paths[i]), 15, AnyQuestion);
-                string got = plan.Slots[0].SourcePath + " / " + string.Join(", ", plan.Skipped) + " / " + plan.Note;
+                string got = plan.Slots[0].SourcePath + " / " + string.Join(", ", plan.Skipped) + " / " + plan.EarlierNote();
                 first = first ?? got;
                 Check.Equal(first, got, "the same result");
                 Check.Equal(1, plan.Skipped.Count, "the two spellings are one file");
@@ -4560,16 +4601,35 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         private const string NoQuestionFree =
             " and no question was free. Use a question's Browse... button to replace its file, or Clear All to start a new list.";
 
+        /// <summary>
+        /// The remark of a plan without its last sentence, the one on files that were taken by a bare
+        /// number in their names (<see cref="ImportPlan.TakenByNumberNote"/>). That sentence was added
+        /// later and is said of every such file; the tests of the other sentences look at the remark
+        /// without it, and it has tests of its own
+        /// (<see cref="AFileTakenByABareNumberThatIsNotInFrontIsAlwaysNamed"/>).
+        /// </summary>
+        private static string EarlierNote(this ImportPlan plan)
+        {
+            string last = plan.TakenByNumberNote;
+            if (last.Length == 0)
+            {
+                return plan.Note;
+            }
+
+            Check.True(plan.Note.EndsWith(last, StringComparison.Ordinal), "the sentence on bare numbers stands last in the remark: " + plan.Note);
+            return plan.Note.Substring(0, plan.Note.Length - last.Length).TrimEnd();
+        }
+
         /// <summary>Checks the whole remark on files chosen for an empty list.</summary>
         private static void CheckNote(string note, params string[] names)
         {
-            Check.Equal(note, PlanOf(names).Note, string.Join(" | ", names));
+            Check.Equal(note, PlanOf(names).EarlierNote(), string.Join(" | ", names));
         }
 
         /// <summary>Checks the whole remark on files chosen onto a full list.</summary>
         private static void CheckNoteOntoAFullList(string note, params string[] names)
         {
-            Check.Equal(note, PlanOntoAFullList(names).Note, string.Join(" | ", names) + " onto a full list");
+            Check.Equal(note, PlanOntoAFullList(names).EarlierNote(), string.Join(" | ", names) + " onto a full list");
         }
 
         [Test]
@@ -4656,7 +4716,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         public static void ANumberWithAZeroInFrontIsTheNameOfASecondVersion()
         {
             ImportPlan plan = CheckPlaces(new[] { "05", "07 (corrected)", "07 old", "08" }, "5=05", "7=07 old", "8=08");
-            Check.Equal("2 of the chosen files are named for Question 7: 07 old.txt was used and 07 (corrected).txt was left out.", plan.Note, "both are for question 7");
+            Check.Equal("2 of the chosen files are named for Question 7: 07 old.txt was used and 07 (corrected).txt was left out.", plan.EarlierNote(), "both are for question 7");
             string[] set = Enumerable.Range(1, 14).Select(i => i.ToString("00")).ToArray();
             plan = PlanOf(With(set, "07 old"));
             Check.True(NameIn(plan, 15) == null, "the old version is not put with question 15");
@@ -4844,27 +4904,27 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             const string list = "The files in the list are numbered from 0, so ";
             const string higher = " the question one higher than the number in the name.";
             const string notNumbered = " was not imported: its name has no question number from 0 to 14" + NoQuestionFree;
-            Check.Equal(list + "this file was again taken for" + higher, PlanOntoAListFromZero("Quiz 03").Note, "one file");
-            Check.Equal(list + "the numbered file was again taken for" + higher + " Akira.txt" + notNumbered, PlanOntoAListFromZero("Quiz 03", "Akira").Note, "one of two");
+            Check.Equal(list + "this file was again taken for" + higher, PlanOntoAListFromZero("Quiz 03").EarlierNote(), "one file");
+            Check.Equal(list + "the numbered file was again taken for" + higher + " Akira.txt" + notNumbered, PlanOntoAListFromZero("Quiz 03", "Akira").EarlierNote(), "one of two");
             Check.Equal(
                 list + "the numbered files were again taken for" + higher + " Akira.txt" + notNumbered,
-                PlanOntoAListFromZero("Quiz 03", "Quiz 04", "Akira").Note, "two of three");
+                PlanOntoAListFromZero("Quiz 03", "Quiz 04", "Akira").EarlierNote(), "two of three");
 
             // No number was read: the numbers of a question are 0 to 14 there all the same.
             Check.Equal(
                 "Akira.txt, Bleach.txt were not imported: their names have no question number from 0 to 14" + NoQuestionFree,
-                PlanOntoAListFromZero("Akira", "Bleach").Note, "no number");
+                PlanOntoAListFromZero("Akira", "Bleach").EarlierNote(), "no number");
             Check.Equal(
                 "Akira.txt, Bleach.txt, Monster.txt, Naruto 0.txt were not imported: their names have no question number that counts" + NoQuestionFree
                 + " Naruto 0.txt" + NotTakenOne,
-                PlanOntoAListFromZero("Naruto 0", "Akira", "Bleach", "Monster").Note, "a 0 that was not taken");
+                PlanOntoAListFromZero("Naruto 0", "Akira", "Bleach", "Monster").EarlierNote(), "a 0 that was not taken");
 
             // Files that are read again in their places were not taken one higher.
             var held = new Dictionary<int, string> { { 1, "Quiz 00" }, { 2, "Quiz 01" } };
             Func<string[], string> noteOf = names =>
             {
                 string[] listed = Enumerable.Range(1, 15).Select(q => held.ContainsKey(q) ? "C:\\q\\" + held[q] + ".txt" : null).ToArray();
-                return QuestionImport.Plan(names.Select(n => "C:\\q\\" + n + ".txt"), 15, AnyQuestion, listed.Select(l => l != null).ToArray(), listed, true).Note;
+                return QuestionImport.Plan(names.Select(n => "C:\\q\\" + n + ".txt"), 15, AnyQuestion, listed.Select(l => l != null).ToArray(), listed, true).EarlierNote();
             };
             Check.Equal(string.Empty, noteOf(new[] { "Quiz 00", "Quiz 01" }), "both are read again");
             Check.Equal(
@@ -4902,7 +4962,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 With(quiz, "Notes", "Kaisen 99 5 88"));
 
             // "Not a question file" is the reason only where no other such file has a place.
-            Func<string[], string> note = names => PlanOntoAListWith(NothingHeld, false, names).Note;
+            Func<string[], string> note = names => PlanOntoAListWith(NothingHeld, false, names).EarlierNote();
             Check.Equal(
                 sixteen + "1 file was left out because it is not a question file: Topics!.txt."
                 + " (A separate topic file is no longer needed: the topic is line 1 of each question file.)",
@@ -4928,14 +4988,14 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 
             // A file that is read again is not "named" for its question.
             ImportPlan plan = PlanOntoAListWith(new Dictionary<int, string> { { 5, "Naruto" } }, true, With(twice, "Naruto"));
-            Check.Contains(" Several of the chosen files are also for Questions 4 and 5: one was used for each, and 3 files were left out.", plan.Note, "with a file of the list");
+            Check.Contains(" Several of the chosen files are also for Questions 4 and 5: one was used for each, and 3 files were left out.", plan.EarlierNote(), "with a file of the list");
         }
 
         [Test]
         public static void TwoFilesOfOneShownNameAreToldApart()
         {
             // In two folders: as many folders as it takes, one of them mostly.
-            Func<string[], string> note = paths => QuestionImport.Plan(paths, 15, AnyQuestion).Note;
+            Func<string[], string> note = paths => QuestionImport.Plan(paths, 15, AnyQuestion).EarlierNote();
             Check.Equal(
                 "2 of the chosen files are named for Question 1: Monday\\01.txt was used and Tuesday\\01.txt was left out.",
                 note(new[] { "C:\\q\\Monday\\01.txt", "C:\\q\\Tuesday\\01.txt" }), "two folders");
@@ -4967,13 +5027,13 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         /// <summary>Checks, for files chosen onto an empty list, the whole remark and the question of each.</summary>
         private static void CheckImport(string note, string[] names, params string[] places)
         {
-            Check.Equal(note, CheckPlaces(NothingHeld, false, names, places).Note, string.Join(" | ", names));
+            Check.Equal(note, CheckPlaces(NothingHeld, false, names, places).EarlierNote(), string.Join(" | ", names));
         }
 
         /// <summary>The same onto a full list.</summary>
         private static void CheckImportOntoAFullList(string note, string[] names, params string[] places)
         {
-            Check.Equal(note, CheckPlaces(NothingHeld, true, names, places).Note, string.Join(" | ", names) + " onto a full list");
+            Check.Equal(note, CheckPlaces(NothingHeld, true, names, places).EarlierNote(), string.Join(" | ", names) + " onto a full list");
         }
 
         [Test]
@@ -5246,7 +5306,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             string[] set = Enumerable.Range(1, 14).Select(i => "Questions 2 - " + i.ToString("00")).Concat(new[] { "Question 15" }).ToArray();
             ImportPlan whole = PlanOf(set);
             CheckSet(whole, set, 1, "'Questions 2 - 01' to '- 14' and 'Question 15'");
-            Check.Equal(string.Empty, whole.Note, "a set with one file by the word");
+            Check.Equal(string.Empty, whole.EarlierNote(), "a set with one file by the word");
 
             // Of a file that is read again where the list has it nothing is said.
             ImportPlan plan = CheckPlaces(
@@ -5256,7 +5316,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "Question 2 - 03.txt, Question 2 - 04.txt were read by other numbers in their names, and not as Question 2: "
                 + "3 of the chosen files have the same number behind \"Question\" or \"Q\".",
-                plan.Note, "one of them read again");
+                plan.EarlierNote(), "one of them read again");
         }
 
         [Test]
@@ -5277,10 +5337,10 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 "four titles: one sentence, in the order of their names");
 
             plan = PlanOf(With(set, "Persona 5", "Akira", "7 Seeds", "Bleach"));
-            int persona = plan.Note.IndexOf("Persona 5.txt was left out", StringComparison.Ordinal);
-            int seeds = plan.Note.IndexOf("7 Seeds.txt was left out", StringComparison.Ordinal);
-            int plain = plan.Note.IndexOf("Akira.txt, Bleach.txt were left out", StringComparison.Ordinal);
-            Check.True(persona >= 0 && seeds > persona && plain > seeds, "two titles and two files without a number: the remark speaks of the titles first (" + plan.Note + ")");
+            int persona = plan.EarlierNote().IndexOf("Persona 5.txt was left out", StringComparison.Ordinal);
+            int seeds = plan.EarlierNote().IndexOf("7 Seeds.txt was left out", StringComparison.Ordinal);
+            int plain = plan.EarlierNote().IndexOf("Akira.txt, Bleach.txt were left out", StringComparison.Ordinal);
+            Check.True(persona >= 0 && seeds > persona && plain > seeds, "two titles and two files without a number: the remark speaks of the titles first (" + plan.EarlierNote() + ")");
             Check.Equal(
                 "Persona 5.txt, 7 Seeds.txt, Akira.txt, Bleach.txt", string.Join(", ", plan.Skipped.Select(Path.GetFileName)),
                 "two titles and two files without a number: left out in the order of the remark");
@@ -5294,11 +5354,11 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 "18 files were chosen but a game has 15 questions. Lupin 3.txt was left out: another of the chosen files is named for Question 3. "
                 + "Persona 5.txt was left out: another of the chosen files is named for Question 5. "
                 + "7 Seeds.txt was left out: another of the chosen files is named for Question 7.",
-                PlanOf(With(set, "Persona 5", "7 Seeds", "Lupin 3")).Note, "three titles");
+                PlanOf(With(set, "Persona 5", "7 Seeds", "Lupin 3")).EarlierNote(), "three titles");
             Check.Equal(
                 "19 files were chosen but a game has 15 questions. 7 Seeds.txt, Gundam 9.txt, Lupin 3.txt, Persona 5.txt were left out: "
                 + "other chosen files are named for the questions whose numbers they carry.",
-                PlanOf(With(set, "Persona 5", "7 Seeds", "Lupin 3", "Gundam 9")).Note, "four titles");
+                PlanOf(With(set, "Persona 5", "7 Seeds", "Lupin 3", "Gundam 9")).EarlierNote(), "four titles");
 
             // The only number of the batch is that of the file that was left out.
             string[] titles =
@@ -5309,18 +5369,18 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             Check.Equal(
                 "16 files were chosen but a game has 15 questions. None of the chosen files has a question number that counts in its name, "
                 + "so they were taken in the order of their names. 1 was left out: Zeta 5.txt.",
-                PlanOf(titles).Note, "a number that was left out");
+                PlanOf(titles).EarlierNote(), "a number that was left out");
 
             // A list that counts from 0, and files that count from 1: the range is that of the files.
             Check.Contains(
                 "Question 00.txt was not imported: its name has no question number from 1 to 15" + NoQuestionFree,
-                PlanOntoAListFromZero("Question 00", "Question 15").Note, "read from 1");
+                PlanOntoAListFromZero("Question 00", "Question 15").EarlierNote(), "read from 1");
         }
 
         [Test]
         public static void LongFoldersAndNamesAreShownWholeWhereNothingElseTellsThemApart()
         {
-            Func<string[], string> note = paths => QuestionImport.Plan(paths, 15, AnyQuestion).Note;
+            Func<string[], string> note = paths => QuestionImport.Plan(paths, 15, AnyQuestion).EarlierNote();
             Func<string, string> used = shown => "2 of the chosen files are named for Question 1: " + shown;
             string folder = "Anime Convention 2026 - {0} evening - questions for the main stage";
             string a = string.Format(folder, "Friday"), b = string.Format(folder, "Sunday");
@@ -5344,6 +5404,127 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             {
                 Check.Contains(name, remark, "the whole name");
             }
+        }
+
+        private const string ByNumberOne = " was taken for Question {0} because of the number in its name.";
+
+        private const string ByNumberSeveral = " were each taken for the question whose number is in its name.";
+
+        [Test]
+        public static void AFileTakenByABareNumberThatIsNotInFrontIsAlwaysNamed()
+        {
+            // A title chosen alone: its number is as likely part of the title.
+            ImportPlan plan = PlanOntoAFullList("Persona 5");
+            Check.Equal("Persona 5.txt", NameIn(plan, 5), "question 5");
+            Check.Equal("Persona 5.txt" + string.Format(ByNumberOne, 5), plan.Note, "one title alone: the remark");
+            Check.Equal(plan.Note, plan.TakenByNumberNote, "one title alone: the sentence");
+            Check.Sequence(new[] { "C:\\q\\Persona 5.txt" }, plan.TakenByNumber, "one title alone: the file");
+
+            // Several files, in the order of their names; beyond five they are counted.
+            plan = PlanOntoAFullList("Naruto 07", "Bleach 08", "Final Fantasy 7 05");
+            Check.Equal("Bleach 08.txt, Final Fantasy 7 05.txt, Naruto 07.txt" + ByNumberSeveral, plan.Note, "three files: the remark");
+            Check.Sequence(
+                new[] { "C:\\q\\Bleach 08.txt", "C:\\q\\Final Fantasy 7 05.txt", "C:\\q\\Naruto 07.txt" }, plan.TakenByNumber, "three files");
+            plan = PlanOf(Enumerable.Range(1, 15).Select(i => "Anime Quiz " + i.ToString("00")).ToArray());
+            Check.Equal(
+                "Anime Quiz 01.txt, Anime Quiz 02.txt, Anime Quiz 03.txt, Anime Quiz 04.txt, Anime Quiz 05.txt and 10 more" + ByNumberSeveral,
+                plan.TakenByNumberNote, "a whole set: the sentence");
+            Check.True(plan.Note.EndsWith(plan.TakenByNumberNote, StringComparison.Ordinal), "a whole set: it stands last in the remark");
+            Check.Equal(15, plan.TakenByNumber.Count, "a whole set: every file");
+
+            // It follows what else is said, and names only the file that was used.
+            plan = PlanOntoAFullList("Anime Quiz 05", "Persona 5");
+            Check.Equal(
+                "2 of the chosen files are named for Question 5: Persona 5.txt was used and Anime Quiz 05.txt was left out."
+                + " Persona 5.txt" + string.Format(ByNumberOne, 5),
+                plan.Note, "a file that was left out is not named");
+            Check.Sequence(new[] { "C:\\q\\Persona 5.txt" }, plan.TakenByNumber, "the file that was used");
+        }
+
+        [Test]
+        public static void AFileIsNotNamedOnceMoreWhereItsNumberIsInFrontOrBehindTheWordOrSpokenOf()
+        {
+            // A number the name begins with, and one behind the word "Question" or "Q".
+            Check.Equal(string.Empty, PlanOf("4 - Final Fantasy 7", "05 - Bleach", "06 - Akira").Note, "numbers in front");
+            Check.Equal(string.Empty, PlanOf("Question 3 v2", "4 - Final Fantasy 7", "05 - Bleach").Note, "the word and numbers in front");
+            ImportPlan plan = PlanOf("Question 05", "Persona 5", "Q6 - Area 88");
+            Check.Equal(0, plan.TakenByNumber.Count, "a title that gave way to a file with the word");
+            Check.Equal(string.Empty, plan.TakenByNumberNote, "... and no sentence");
+
+            // Beside a file numbered in front, the title is named and the other file is not.
+            plan = PlanOf("4 - Final Fantasy 7", "Persona 5");
+            Check.Equal(
+                "4 - Final Fantasy 7.txt" + string.Format(ByItsStartOne, 4, 7) + " Persona 5.txt" + string.Format(ByNumberOne, 5),
+                plan.Note, "a title beside a file numbered in front");
+
+            // A sentence that says by which number a file went is enough for that file.
+            plan = PlanOntoAFullList("Final Fantasy 7 05");
+            Check.Equal("Final Fantasy 7 05.txt" + string.Format(ByLastOne, 5, 7), plan.Note, "one file with two numbers");
+            Check.Equal(0, plan.TakenByNumber.Count, "one file with two numbers: not named once more");
+            plan = PlanOntoAFullList("Naruto 07", "Final Fantasy 7 05");
+            Check.Equal(
+                "Final Fantasy 7 05.txt" + string.Format(ByLastOne, 5, 7) + " Naruto 07.txt" + string.Format(ByNumberOne, 7),
+                plan.Note, "the file beside it is named");
+
+            // Names that count from 0 have their own sentence.
+            plan = PlanOf("Naruto 00", "Bleach 01", "15 - Akira 02");
+            Check.Equal(StartAtZero, plan.Note, "names that count from 0");
+            Check.Equal(0, plan.TakenByNumber.Count, "names that count from 0: no file");
+
+            // A file that is read again where the list has it did not go by its name.
+            bool[] full = Enumerable.Repeat(true, 15).ToArray();
+            string[] listed = Enumerable.Range(1, 15).Select(i => "C:\\old\\File " + (char)('a' + i) + ".txt").ToArray();
+            listed[2] = "C:\\q\\Persona 5.txt";
+            plan = QuestionImport.Plan(new[] { "C:\\q\\Persona 5.txt" }, 15, AnyQuestion, full, listed);
+            Check.Equal("Persona 5.txt", NameIn(plan, 3), "read again in its row");
+            Check.Equal(string.Empty, plan.TakenByNumberNote, "read again in its row: no sentence");
+            listed[2] = "C:\\q\\4 - Final Fantasy 7.txt";
+            plan = QuestionImport.Plan(
+                new[] { "C:\\q\\4 - Final Fantasy 7.txt", "C:\\q\\Persona 5.txt", "C:\\q\\Akira 9.txt" }, 15, AnyQuestion, full, listed);
+            Check.Equal("Akira 9.txt, Persona 5.txt" + ByNumberSeveral, plan.Note, "the new files beside a file that stays where it is");
+        }
+
+        [Test]
+        public static void TheSameQuestionInTwoFilesIsTheSameForTheAudience()
+        {
+            Func<string, Question> read = text => QuestionFile.Parse(text, "x.txt").Question;
+            const string choices = "Studio Ghibli\nToei Animation\nMadhouse\nKyoto Animation\n";
+            Question first = read("Studios\nWhich studio made\n\"Spirited Away\"?\n\n" + choices + "A");
+            Check.True(QuestionFile.SameForTheAudience(first, first), "a question and itself");
+
+            // The topic, the correct answer and the file do not matter; nor do capitals and blanks,
+            // nor where the lines of the question are broken.
+            Check.True(
+                QuestionFile.SameForTheAudience(first, QuestionFile.Parse("Films\nWhich studio made\n\"Spirited Away\"?\n\n" + choices + "B", "y.txt").Question),
+                "another topic, answer and file");
+            Check.True(
+                QuestionFile.SameForTheAudience(
+                    first, read("Studios\n  WHICH  studio   made\n\"spirited away\"?\n\nstudio  ghibli\nTOEI Animation\n Madhouse \nKyoto Animation\nA")),
+                "other capitals and blanks");
+            Check.True(
+                QuestionFile.SameForTheAudience(first, read("Studios\nWhich studio\nmade\n\"Spirited Away\"?\n" + choices + "A")),
+                "the question broken into other lines");
+
+            // The same four choices in another order are still the same question.
+            Check.True(
+                QuestionFile.SameForTheAudience(
+                    first, read("Studios\nWhich studio made\n\"Spirited Away\"?\n\nMadhouse\nStudio Ghibli\nKyoto Animation\nToei Animation\nStudio Ghibli")),
+                "the choices in another order");
+
+            // Another question, or another choice, is another question.
+            Check.False(
+                QuestionFile.SameForTheAudience(first, read("Studios\nWhich studio made\n\"Akira\"?\n\n" + choices + "A")), "another question text");
+            Check.False(
+                QuestionFile.SameForTheAudience(
+                    first, read("Studios\nWhich studio made\n\"Spirited Away\"?\n\nStudio Ghibli\nToei Animation\nMadhouse\nGainax\nA")),
+                "another choice");
+            Check.False(
+                QuestionFile.SameForTheAudience(
+                    first, read("Studios\nWhich studio made\n\"Spirited Away\"?\n\nStudio Ghibli\nStudio Ghibli\nMadhouse\nKyoto Animation\nA")),
+                "one choice twice is not the same four");
+            Check.False(QuestionFile.SameForTheAudience(first, null), "no second question");
+            Check.False(QuestionFile.SameForTheAudience(null, first), "no first question");
+            Check.False(QuestionFile.SameForTheAudience(null, null), "no question at all");
         }
     }
 }

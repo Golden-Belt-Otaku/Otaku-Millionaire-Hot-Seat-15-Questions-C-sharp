@@ -167,6 +167,26 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
         }
 
         [Test]
+        public static void AClockThatWaitsRestartsAtTheMarkAtOrAboveItsTime()
+        {
+            // In tenths of a second, as the screens show the clock.
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(150, 30), "15.0 of 30 stays 15");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(149, 30), "14.9 of 30");
+            Check.Equal(30, GameEngine.ClockMarkAtOrAbove(151, 30), "15.1 of 30");
+            Check.Equal(30, GameEngine.ClockMarkAtOrAbove(175, 30), "17.5 of 30");
+            Check.Equal(30, GameEngine.ClockMarkAtOrAbove(300, 30), "30.0 of 30");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(150, 45), "15.0 of 45 stays 15");
+            Check.Equal(30, GameEngine.ClockMarkAtOrAbove(300, 45), "30.0 of 45 stays 30");
+            Check.Equal(45, GameEngine.ClockMarkAtOrAbove(301, 45), "30.1 of 45");
+            Check.Equal(45, GameEngine.ClockMarkAtOrAbove(450, 45), "45.0 of 45");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(1, 45), "0.1 of 45");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(0, 45), "never less than 15");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(-5, 45), "nor for a time that cannot be");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(150, 15), "15.0 of 15");
+            Check.Equal(15, GameEngine.ClockMarkAtOrAbove(900, 15), "never more than the question's time");
+        }
+
+        [Test]
         public static void AudiencePercentagesAddUpToOneHundred()
         {
             Check.Sequence(new[] { 10, 20, 30, 40 }, GameEngine.ToPercentages(new[] { 1, 2, 3, 4 }), "1,2,3,4");
@@ -1454,6 +1474,886 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
             e.Engine.Tick();
             Check.Equal(QuestionStage.TimeUp, e.Engine.Stage, "time is up on question 1");
             Check.False(AllLifelines.Any(e.Engine.CanUse), "no lifeline on question 1");
+        }
+
+        // ------------------------------------------------------------ capture and restore
+
+        private static readonly Func<Harness, bool> DoShow = x => x.Engine.ShowQuestion();
+        private static readonly Func<Harness, bool> DoChoices = x => x.Engine.ShowChoices();
+        private static readonly Func<Harness, bool> DoLockRight = x => x.Engine.LockAnswer(x.Right);
+        private static readonly Func<Harness, bool> DoLockWrong = x => x.Engine.LockAnswer(x.Wrong);
+        private static readonly Func<Harness, bool> DoLockOtherWrong = x => x.Engine.LockAnswer(x.OtherWrong);
+        private static readonly Func<Harness, bool> DoReveal = x => x.Engine.Reveal();
+        private static readonly Func<Harness, bool> DoContinue = x => x.Engine.Continue();
+        private static readonly Func<Harness, bool> DoPass = x => x.Engine.UsePass();
+        private static readonly Func<Harness, bool> DoFriend = x => x.Engine.UseAskAFriend();
+        private static readonly Func<Harness, bool> DoDip = x => x.Engine.UseDoubleDip();
+        private static readonly Func<Harness, bool> DoComputer = x => x.Engine.UseTrustTheComputer();
+        private static readonly Func<Harness, bool> DoAudience = x => x.Engine.UseAskTheAudience();
+        private static readonly Func<Harness, bool> DoResume = x => x.Engine.ResumeClock();
+        private static readonly Func<Harness, bool> DoSecondChance = x => x.Engine.TakeSecondChance();
+
+        private static readonly Func<Harness, bool>[] RightAnswer = { DoShow, DoChoices, DoLockRight, DoReveal, DoContinue };
+        private static readonly Func<Harness, bool>[] WrongAnswer = { DoShow, DoChoices, DoLockWrong, DoReveal, DoContinue };
+
+        /// <summary>Lets time pass and checks the clock, as the program does all the time.</summary>
+        private static Func<Harness, bool> DoWait(double seconds)
+        {
+            return x =>
+            {
+                x.Advance(seconds);
+                x.Engine.Tick();
+                return true;
+            };
+        }
+
+        private static Func<Harness, bool> DoVotes(int a, int b, int c, int d)
+        {
+            return x => x.Engine.SetAudienceVotes(a, b, c, d);
+        }
+
+        /// <summary>Fixes what Trust the Computer will pick next.</summary>
+        private static Func<Harness, bool> DoRandom(int next)
+        {
+            return x =>
+            {
+                x.NextRandom = next;
+                return true;
+            };
+        }
+
+        private static string StateOf(GameEngine engine)
+        {
+            return engine.Capture().ToText();
+        }
+
+        /// <summary>Everything the host and the screens can see or do, as one text.</summary>
+        private static string Describe(GameEngine e)
+        {
+            var parts = new List<string>();
+            parts.Add("question " + e.QuestionNumber + " stage " + e.Stage + " level " + e.Level + " time " + e.TimeLimitSeconds);
+            parts.Add("top prize " + e.TopPrize + " top level " + e.TopLevel + " value " + e.QuestionValue
+                      + " played for " + e.QuestionLevel + " at risk " + e.AmountAtRisk);
+            parts.Add("correct " + e.CorrectAnswers + " out " + e.Eliminations + " left " + e.PlayersRemaining
+                      + " safe " + e.SafeHavenReached + " to safe " + e.CorrectAnswersToSafeHaven + " new player " + e.NewPlayerThisQuestion);
+            parts.Add("hot seat " + (e.HotSeat != null ? e.HotSeat.Name : "nobody")
+                      + " line " + string.Join(">", e.Line.Select(c => c.Seat)));
+            parts.Add("players " + string.Join("; ", e.Contestants.Select(
+                c => c.Seat + " " + c.Name + " pass " + c.HasPass + " out " + c.IsEliminated + " on " + c.EliminatedOnQuestion)));
+            parts.Add("selected " + e.SelectedAnswer + " removed " + e.RemovedChoice + " by computer " + e.AnswerLockedByComputer
+                      + " forced " + e.ForcedToAnswer + " passed by " + (e.PassedBy != null ? e.PassedBy.Seat : 0)
+                      + " closed " + e.LifelinesClosed + " audience " + e.AudienceUsedThisQuestion
+                      + " dip " + e.DoubleDipUsedThisQuestion + " outcome " + e.Outcome);
+            parts.Add("votes " + (e.AudienceVotes == null ? "none" : string.Join(",", e.AudienceVotes))
+                      + " percent " + (e.AudiencePercentages == null ? "none" : string.Join(",", e.AudiencePercentages)));
+            parts.Add("second chance taken " + e.SecondChanceTaken + " available " + e.SecondChanceAvailable + " value " + e.SecondChanceValue);
+            parts.Add("clock " + e.Clock.Remaining.Ticks + " running " + e.Clock.IsRunning + " held " + e.ClockHeld
+                      + " pending " + e.PendingClockSeconds);
+            parts.Add("can show " + e.CanShowQuestion + " choices " + e.CanShowChoices + " reveal " + e.CanReveal
+                      + " continue " + e.CanContinue + " resume " + e.CanResumeClock + " votes " + e.CanSetAudienceVotes
+                      + " lock " + string.Join(",", Enum.GetValues(typeof(AnswerChoice)).Cast<AnswerChoice>().Select(e.CanLockAnswer)));
+            foreach (Lifeline lifeline in AllLifelines)
+            {
+                parts.Add(lifeline + " held " + e.IsHeld(lifeline) + " usable " + e.IsUsableThisQuestion(lifeline)
+                          + " can use " + e.CanUse(lifeline)
+                          + " spent " + (lifeline != Lifeline.Pass && e.IsTeamLifelineUsed(lifeline)));
+            }
+
+            for (int q = 1; q <= GameEngine.QuestionCount; q++)
+            {
+                parts.Add("question " + q + " " + e.OutcomeOf(q) + " level " + e.LevelPlayedFor(q));
+            }
+
+            parts.Add(e.Result == null
+                ? "no result"
+                : "result " + e.Result.Reason + " prize " + e.Result.Prize + " player " + (e.Result.Player != null ? e.Result.Player.Seat : 0));
+            return string.Join(Environment.NewLine, parts);
+        }
+
+        private static void SameGame(GameEngine expected, GameEngine actual, string what)
+        {
+            Check.Equal(StateOf(expected), StateOf(actual), what + ": the complete state");
+            Check.Equal(Describe(expected), Describe(actual), what + ": what can be seen and done");
+        }
+
+        /// <summary>
+        /// Capture, text, parse and restore into a fresh engine built from the same questions. A clock that
+        /// was counting down comes back held and is set going again here, so that the copy can be played on
+        /// side by side with the original.
+        /// </summary>
+        private static Harness Copy(Harness h, string what)
+        {
+            EngineSnapshot taken = h.Engine.Capture();
+            string text = taken.ToText();
+            EngineSnapshot parsed;
+            Check.True(EngineSnapshot.TryParse(text, out parsed), what + ": the text is read back");
+            Check.Equal(text, parsed.ToText(), what + ": the text read back says the same");
+            Check.True(taken.Equals(parsed), what + ": both snapshots are equal");
+
+            var copy = new Harness { Now = h.Now, NextRandom = h.NextRandom };
+            Check.True(copy.Engine.Restore(parsed), what + ": the state is put into a fresh engine");
+            Check.False(copy.Engine.Clock.IsRunning, what + ": the clock is stopped after a restore");
+            Check.Equal(taken.ClockRemaining, copy.Engine.Clock.Remaining, what + ": the clock shows the time it had");
+            Check.Equal(taken.ClockWasRunning, copy.Engine.ClockHeld, what + ": a clock that was running is held");
+            if (taken.ClockWasRunning && taken.ClockRemaining > TimeSpan.Zero)
+            {
+                Check.True(copy.Engine.CanResumeClock, what + ": the held clock can be set going");
+                Check.True(copy.Engine.ResumeClock(), what + ": the held clock is set going");
+                Check.True(copy.Engine.Clock.IsRunning, what + ": the clock runs again");
+            }
+
+            SameGame(h.Engine, copy.Engine, what);
+            return copy;
+        }
+
+        /// <summary>
+        /// Plays a game step by step. Before every step a copy is made through the text; every copy is then
+        /// played on with the same steps and must stay the same as the original to the end.
+        /// </summary>
+        private static Harness PlayWithCopies(string game, IList<Func<Harness, bool>> steps, HashSet<QuestionStage> seen)
+        {
+            var h = new Harness();
+            var copies = new List<Harness>();
+            for (int i = 0; i <= steps.Count; i++)
+            {
+                string what = game + ", step " + (i + 1) + " (question " + h.Engine.QuestionNumber + ", " + h.Engine.Stage + ")";
+                seen.Add(h.Engine.Stage);
+                copies.Add(Copy(h, what));
+                if (i == steps.Count)
+                {
+                    break;
+                }
+
+                Check.True(steps[i](h), what + ": the step is allowed");
+                for (int c = 0; c < copies.Count; c++)
+                {
+                    Check.True(steps[i](copies[c]), what + ": the step is allowed in copy " + (c + 1));
+                    SameGame(h.Engine, copies[c].Engine, what + ", copy " + (c + 1) + " after the step");
+                }
+            }
+
+            return h;
+        }
+
+        private static List<Func<Harness, bool>> Steps(params IEnumerable<Func<Harness, bool>>[] groups)
+        {
+            return groups.SelectMany(g => g).ToList();
+        }
+
+        private static IEnumerable<Func<Harness, bool>> Times(int count, IEnumerable<Func<Harness, bool>> steps)
+        {
+            return Enumerable.Repeat(steps, count).SelectMany(s => s);
+        }
+
+        [Test]
+        public static void SnapshotCarriesAGameThroughEveryStageAndLifeline()
+        {
+            var seen = new HashSet<QuestionStage>();
+            List<Func<Harness, bool>> steps = Steps(
+                // Question 1: an answer corrected before the reveal.
+                new[] { DoShow, DoChoices, DoWait(3), DoLockWrong, DoLockRight, DoReveal, DoContinue },
+                // Question 2: Pass with the clock running.
+                new[] { DoShow, DoChoices, DoWait(4), DoPass, DoResume, DoWait(2), DoLockRight, DoReveal, DoContinue },
+                // Question 3: time runs out, the Pass must be used, and time runs out on the next player.
+                new[] { DoShow, DoChoices, DoWait(16), DoPass, DoResume, DoWait(16), DoReveal, DoContinue },
+                // Question 4: a wrong answer. Question 5: a right one.
+                WrongAnswer,
+                RightAnswer,
+                // Question 6: Ask a Friend.
+                new[] { DoShow, DoChoices, DoWait(7), DoFriend, DoResume, DoWait(1), DoLockRight, DoReveal, DoContinue },
+                // Question 7: Double Dip, first answer wrong, second right.
+                new[] { DoShow, DoChoices, DoWait(20), DoDip, DoLockWrong, DoReveal, DoResume, DoWait(1), DoLockRight, DoReveal, DoContinue },
+                // Question 8: Trust the Computer picks B, which is wrong.
+                new[] { DoShow, DoChoices, DoWait(5), DoRandom(1), DoComputer, DoReveal, DoContinue },
+                Times(2, RightAnswer),
+                // Question 11: Ask the Audience, the votes entered and then corrected.
+                new[] { DoShow, DoChoices, DoWait(10), DoAudience, DoVotes(10, 20, 30, 40), DoVotes(1, 2, 3, 4), DoResume, DoWait(3), DoLockRight, DoReveal, DoContinue },
+                Times(3, RightAnswer),
+                // Question 15 with the Second Chance.
+                new[] { DoSecondChance, DoShow, DoChoices, DoWait(4), DoLockRight, DoReveal, DoContinue });
+
+            Harness h = PlayWithCopies("full game", steps, seen);
+            Check.Equal(QuestionStage.GameOver, h.Engine.Stage, "the game is over");
+            Check.Equal(GameEndReason.FinalQuestionCorrect, h.Engine.Result.Reason, "won on Question 15");
+            Check.Equal(1000000, h.Engine.Result.Prize, "the Second Chance amount");
+            Check.Equal(3, h.Engine.Eliminations, "three players went out on the way");
+            Check.True(h.Engine.SecondChanceTaken, "the Second Chance was taken");
+            foreach (Lifeline lifeline in AllLifelines.Where(l => l != Lifeline.Pass))
+            {
+                Check.True(h.Engine.IsTeamLifelineUsed(lifeline), lifeline + " was used");
+            }
+
+            foreach (QuestionStage stage in Enum.GetValues(typeof(QuestionStage)))
+            {
+                Check.True(seen.Contains(stage), "a snapshot was taken at stage " + stage);
+            }
+        }
+
+        [Test]
+        public static void SnapshotCarriesTheWaysAGameCanEnd()
+        {
+            var seen = new HashSet<QuestionStage>();
+
+            // Second Chance declined, then time runs out on Question 15.
+            Harness declined = PlayWithCopies(
+                "second chance declined",
+                Steps(Times(14, RightAnswer), new[] { DoShow, DoChoices, DoWait(46), DoReveal, DoContinue }),
+                seen);
+            Check.False(declined.Engine.SecondChanceTaken, "the Second Chance was not taken");
+            Check.Equal(GameEndReason.FinalQuestionMissed, declined.Engine.Result.Reason, "Question 15 missed");
+            Check.Equal(1000, declined.Engine.Result.Prize, "the player leaves with the safe amount");
+
+            // Second Chance for the doubled amount, missed.
+            Harness missed = PlayWithCopies(
+                "second chance missed",
+                Steps(Times(14, RightAnswer), new[] { DoSecondChance, DoShow, DoChoices, DoLockWrong, DoReveal, DoContinue }),
+                seen);
+            Check.Equal(2000000, missed.Engine.SecondChanceValue, "the doubled amount was played for");
+            Check.Equal(1000, missed.Engine.Result.Prize, "missed: the safe amount");
+
+            // Second Chance for the doubled amount, won.
+            Harness won = PlayWithCopies(
+                "second chance won",
+                Steps(Times(14, RightAnswer), new[] { DoSecondChance }, RightAnswer),
+                seen);
+            Check.Equal(2000000, won.Engine.Result.Prize, "the doubled amount is won");
+
+            // Everybody knocked out before the safe haven.
+            Harness nothing = PlayWithCopies("six knockouts", Steps(Times(6, WrongAnswer)), seen);
+            Check.Equal(GameEndReason.LastPlayerEliminated, nothing.Engine.Result.Reason, "the last player is out");
+            Check.Equal(0, nothing.Engine.Result.Prize, "nothing is won");
+            Check.Equal(0, nothing.Engine.Line.Count, "nobody is left in the line");
+
+            // Everybody knocked out after the safe haven, one of them by the clock.
+            Harness safe = PlayWithCopies(
+                "six knockouts after the safe haven",
+                Steps(
+                    Times(5, RightAnswer),
+                    Times(3, WrongAnswer),
+                    new[] { DoShow, DoChoices, DoWait(31), DoPass, DoResume, DoWait(31), DoReveal, DoContinue },
+                    Times(2, WrongAnswer)),
+                seen);
+            Check.Equal(GameEndReason.LastPlayerEliminated, safe.Engine.Result.Reason, "the last player is out");
+            Check.Equal(1000, safe.Engine.Result.Prize, "the safe amount is kept");
+            Check.Equal(11, safe.Engine.QuestionNumber, "it ended on Question 11");
+        }
+
+        /// <summary>Everything that is allowed right now, with right answers a little more likely.</summary>
+        private static List<Func<Harness, bool>> LegalMoves(Harness h, Random random)
+        {
+            GameEngine e = h.Engine;
+            var moves = new List<Func<Harness, bool>>();
+            if (e.CanShowQuestion)
+            {
+                moves.Add(DoShow);
+                if (e.SecondChanceAvailable)
+                {
+                    moves.Add(DoSecondChance);
+                }
+            }
+
+            if (e.CanShowChoices)
+            {
+                moves.Add(DoChoices);
+            }
+
+            if (e.Stage == QuestionStage.ClockRunning && e.Clock.IsRunning)
+            {
+                moves.Add(DoWait(0.7));
+                moves.Add(DoWait(6));
+                moves.Add(DoWait(50));
+            }
+
+            if (e.CanLockAnswer(h.Right))
+            {
+                moves.Add(DoLockRight);
+                moves.Add(DoLockRight);
+                moves.Add(DoLockRight);
+            }
+
+            if (e.CanLockAnswer(h.Wrong))
+            {
+                moves.Add(DoLockWrong);
+            }
+
+            if (e.CanLockAnswer(h.OtherWrong))
+            {
+                moves.Add(DoLockOtherWrong);
+            }
+
+            if (e.CanReveal)
+            {
+                moves.Add(DoReveal);
+                moves.Add(DoReveal);
+            }
+
+            if (e.CanContinue)
+            {
+                moves.Add(DoContinue);
+            }
+
+            if (e.CanUse(Lifeline.Pass))
+            {
+                moves.Add(DoPass);
+            }
+
+            if (e.CanUse(Lifeline.AskAFriend))
+            {
+                moves.Add(DoFriend);
+            }
+
+            if (e.CanUse(Lifeline.DoubleDip))
+            {
+                moves.Add(DoDip);
+            }
+
+            if (e.CanUse(Lifeline.TrustTheComputer))
+            {
+                moves.Add(DoComputer);
+            }
+
+            if (e.CanUse(Lifeline.AskTheAudience))
+            {
+                moves.Add(DoAudience);
+            }
+
+            if (e.CanSetAudienceVotes)
+            {
+                moves.Add(DoVotes(random.Next(60), random.Next(60), random.Next(60), random.Next(60)));
+            }
+
+            if (e.CanResumeClock)
+            {
+                moves.Add(DoResume);
+            }
+
+            return moves;
+        }
+
+        [Test]
+        public static void SnapshotCarriesRandomGamesAtEveryStep()
+        {
+            for (int seed = 1; seed <= 60; seed++)
+            {
+                var random = new Random(seed);
+                var h = new Harness();
+                for (int step = 1; step <= 1500 && h.Engine.Stage != QuestionStage.GameOver; step++)
+                {
+                    h.Engine.Tick();
+                    string what = "game " + seed + ", step " + step + " (question " + h.Engine.QuestionNumber + ", " + h.Engine.Stage + ")";
+                    Harness copy = Copy(h, what);
+
+                    List<Func<Harness, bool>> moves = LegalMoves(h, random);
+                    Check.True(moves.Count > 0, what + ": something can always be done");
+                    Func<Harness, bool> move = moves[random.Next(moves.Count)];
+                    int pick = random.Next(4);
+                    h.NextRandom = pick;
+                    copy.NextRandom = pick;
+
+                    Check.True(move(h), what + ": the move is allowed");
+                    Check.True(move(copy), what + ": the move is allowed in the copy");
+                    SameGame(h.Engine, copy.Engine, what + " after the move");
+                }
+
+                Copy(h, "game " + seed + " at its last step");
+            }
+        }
+
+        [Test]
+        public static void RestoreUndoesARevealExactly()
+        {
+            // A wrong answer revealed by mistake.
+            var h = new Harness();
+            h.Open();
+            h.Advance(5);
+            Check.True(h.Engine.LockAnswer(h.Wrong), "a wrong answer is locked in");
+            EngineSnapshot locked = h.Engine.Capture();
+            string before = Describe(h.Engine);
+
+            Check.True(h.Engine.Reveal(), "revealed");
+            Check.Equal(1, h.Engine.Eliminations, "the player is out");
+            Check.True(h.Engine.HotSeat.IsEliminated, "marked as out");
+            Check.Equal(250000, h.Engine.TopPrize, "the top prize dropped");
+
+            Check.True(h.Engine.Restore(locked), "back to before the reveal");
+            Check.Equal(locked.ToText(), StateOf(h.Engine), "exactly the state before the reveal");
+            Check.Equal(before, Describe(h.Engine), "and everything looks as it did");
+            Check.Equal(QuestionStage.AnswerLocked, h.Engine.Stage, "the answer is locked in again");
+            Check.Equal(0, h.Engine.Eliminations, "nobody is out");
+            Check.False(h.Engine.HotSeat.IsEliminated, "the player is back in");
+            Check.Equal(0, h.Engine.HotSeat.EliminatedOnQuestion, "with no knockout question");
+            Check.Equal(QuestionOutcome.None, h.Engine.OutcomeOf(1), "the question is open again");
+            Check.Equal(1000000, h.Engine.TopPrize, "the top prize is back");
+
+            Check.True(h.Engine.LockAnswer(h.Right), "the answer can be corrected");
+            Check.True(h.Engine.Reveal(), "and revealed");
+            Check.Equal(QuestionOutcome.Correct, h.Engine.Outcome, "this time it is right");
+
+            // A reveal and the move to the next question, both taken back.
+            var g = new Harness();
+            g.AnswerCorrectly(2);
+            g.Open();
+            Check.True(g.Engine.LockAnswer(g.Right), "locked in");
+            EngineSnapshot third = g.Engine.Capture();
+            Check.True(g.Engine.Reveal(), "revealed");
+            Check.True(g.Engine.Continue(), "on to question 4");
+            Check.True(g.Engine.ShowQuestion(), "question 4 is shown");
+            Check.True(g.Engine.Restore(third), "back to question 3");
+            Check.Equal(third.ToText(), StateOf(g.Engine), "exactly as it was");
+            Check.Equal(3, g.Engine.QuestionNumber, "question 3 again");
+            Check.Equal(2, g.Engine.CorrectAnswers, "two correct answers");
+            Check.Equal(0, g.Engine.LevelPlayedFor(4), "question 4 has not been reached");
+
+            // The end of the game taken back.
+            var o = new Harness();
+            o.AnswerCorrectly(14);
+            o.Open();
+            Check.True(o.Engine.LockAnswer(o.Right), "locked in");
+            Check.True(o.Engine.Reveal(), "revealed");
+            EngineSnapshot revealed = o.Engine.Capture();
+            Check.True(o.Engine.Continue(), "the game ends");
+            Check.Equal(1000000, o.Engine.Result.Prize, "won");
+            Check.True(o.Engine.Restore(revealed), "back to the reveal");
+            Check.True(o.Engine.Result == null, "there is no result yet");
+            Check.Equal(QuestionStage.Revealed, o.Engine.Stage, "the answer is on show");
+            Check.True(o.Engine.Continue(), "and the game can end again");
+            Check.Equal(1000000, o.Engine.Result.Prize, "with the same prize");
+        }
+
+        [Test]
+        public static void RestoreUndoesALifelineExactly()
+        {
+            // Ask a Friend, with the clock running.
+            var h = new Harness();
+            h.AnswerCorrectly(5);
+            h.Open();
+            h.Advance(4);
+            EngineSnapshot running = h.Engine.Capture();
+            Check.True(running.ClockWasRunning, "the clock was running");
+            Check.True(h.Engine.UseAskAFriend(), "Ask a Friend");
+            Check.True(h.Engine.IsTeamLifelineUsed(Lifeline.AskAFriend), "it is spent");
+
+            Check.True(h.Engine.Restore(running), "taken back");
+            Check.Equal(running.ToText().Replace("clockRunning=yes", "clockRunning=no"), StateOf(h.Engine),
+                "exactly the state before, but for the clock standing still");
+            Check.False(h.Engine.IsTeamLifelineUsed(Lifeline.AskAFriend), "Ask a Friend is back");
+            Check.False(h.Engine.LifelinesClosed, "the lifelines are open");
+            Check.Equal(QuestionStage.ClockRunning, h.Engine.Stage, "the question is in play");
+            Check.False(h.Engine.Clock.IsRunning, "the clock is stopped");
+            Check.True(h.Engine.ClockHeld, "it is held");
+            Check.Equal(TimeSpan.FromSeconds(26), h.Engine.Clock.Remaining, "at the time it showed");
+            h.Advance(10);
+            Check.False(h.Engine.Tick(), "no time passes while it is held");
+            Check.Equal(TimeSpan.FromSeconds(26), h.Engine.Clock.Remaining, "still 26 seconds");
+            Check.True(h.Engine.CanUse(Lifeline.AskAFriend), "Ask a Friend can be used again");
+            Check.True(h.Engine.CanLockAnswer(h.Right), "an answer can be entered");
+            Check.True(h.Engine.ResumeClock(), "the clock is set going");
+            Check.False(h.Engine.ClockHeld, "no longer held");
+            h.Advance(1);
+            Check.Equal(TimeSpan.FromSeconds(25), h.Engine.Clock.Remaining, "it runs on from 26 seconds");
+            Check.False(h.Engine.ResumeClock(), "a running clock cannot be set going twice");
+
+            // Pass.
+            var p = new Harness();
+            p.Open();
+            EngineSnapshot beforePass = p.Engine.Capture();
+            Check.True(p.Engine.UsePass(), "pass");
+            Check.Equal(2, p.Engine.HotSeat.Seat, "the next player is in the Hot Seat");
+            Check.True(p.Engine.Restore(beforePass), "taken back");
+            Check.Equal(1, p.Engine.HotSeat.Seat, "the first player is back in the Hot Seat");
+            Check.True(p.Engine.HotSeat.HasPass, "with the Pass in hand");
+            Check.Sequence(new[] { 1, 2, 3, 4, 5, 6 }, p.Engine.Line.Select(c => c.Seat), "the line is as it was");
+            Check.False(p.Engine.ForcedToAnswer, "nobody was handed the question");
+            Check.True(p.Engine.PassedBy == null, "nobody passed");
+
+            // Double Dip with a first answer already removed.
+            var d = new Harness();
+            d.AnswerCorrectly(5);
+            d.Open();
+            EngineSnapshot beforeDip = d.Engine.Capture();
+            Check.True(d.Engine.UseDoubleDip(), "Double Dip");
+            Check.True(d.Engine.LockAnswer(d.Wrong), "first answer");
+            EngineSnapshot firstLocked = d.Engine.Capture();
+            Check.True(d.Engine.Reveal(), "wrong");
+            Check.Equal(d.Wrong, d.Engine.RemovedChoice.Value, "the choice is removed");
+            Check.True(d.Engine.Restore(firstLocked), "the reveal is taken back");
+            Check.Equal(firstLocked.ToText(), StateOf(d.Engine), "exactly as it was");
+            Check.False(d.Engine.RemovedChoice.HasValue, "the choice is back on the board");
+            Check.True(d.Engine.Restore(beforeDip), "the Double Dip is taken back");
+            Check.False(d.Engine.IsTeamLifelineUsed(Lifeline.DoubleDip), "Double Dip is back");
+            Check.False(d.Engine.DoubleDipUsedThisQuestion, "and not used on this question");
+
+            // Ask the Audience and its votes.
+            var a = new Harness();
+            a.AnswerCorrectly(10);
+            a.Open();
+            Check.True(a.Engine.UseAskTheAudience(), "Ask the Audience");
+            EngineSnapshot voting = a.Engine.Capture();
+            Check.True(a.Engine.SetAudienceVotes(1, 2, 3, 4), "votes");
+            Check.True(a.Engine.Restore(voting), "the votes are taken back");
+            Check.True(a.Engine.AudienceVotes == null, "no votes");
+            Check.True(a.Engine.AudiencePercentages == null, "no percentages");
+            Check.Equal(QuestionStage.AudienceVoting, a.Engine.Stage, "the audience is voting");
+
+            // The Second Chance.
+            var s = new Harness();
+            s.AnswerCorrectly(14);
+            EngineSnapshot offered = s.Engine.Capture();
+            Check.True(s.Engine.TakeSecondChance(), "taken");
+            Check.Equal(2000000, s.Engine.QuestionValue, "played for the doubled amount");
+            Check.True(s.Engine.Restore(offered), "taken back");
+            Check.False(s.Engine.SecondChanceTaken, "not taken");
+            Check.True(s.Engine.SecondChanceAvailable, "it can be offered again");
+            Check.Equal(1000000, s.Engine.QuestionValue, "played for the top of the tree");
+        }
+
+        [Test]
+        public static void RestoreKeepsWhatTheComputerChose()
+        {
+            var h = new Harness();
+            h.AnswerCorrectly(5);
+            h.Open();
+            h.NextRandom = 2;
+            Check.True(h.Engine.UseTrustTheComputer(), "Trust the Computer");
+            Check.Equal(AnswerChoice.C, h.Engine.SelectedAnswer.Value, "the computer picked C");
+
+            h.NextRandom = 3;
+            Harness copy = Copy(h, "after Trust the Computer");
+            copy.NextRandom = 0;
+            Check.Equal(AnswerChoice.C, copy.Engine.SelectedAnswer.Value, "the pick comes back as it was");
+            Check.True(copy.Engine.AnswerLockedByComputer, "locked by the computer");
+            Check.False(copy.Engine.CanLockAnswer(AnswerChoice.A), "and cannot be changed");
+            Check.False(copy.Engine.UseTrustTheComputer(), "nor picked again");
+            Check.True(copy.Engine.IsTeamLifelineUsed(Lifeline.TrustTheComputer), "the lifeline is spent");
+
+            EngineSnapshot picked = h.Engine.Capture();
+            Check.True(h.Engine.Reveal(), "revealed");
+            Check.True(h.Engine.Restore(picked), "the reveal is taken back");
+            Check.Equal(AnswerChoice.C, h.Engine.SelectedAnswer.Value, "still C");
+        }
+
+        [Test]
+        public static void RestoreBringsBackAClockThatHadRunOut()
+        {
+            // Captured in the instant between the clock reaching zero and the program noticing.
+            var h = new Harness();
+            h.AnswerCorrectly(10);
+            h.Open();
+            h.Advance(60);
+            EngineSnapshot expired = h.Engine.Capture();
+            Check.True(expired.ClockWasRunning, "the clock was still counted as running");
+            Check.Equal(TimeSpan.Zero, expired.ClockRemaining, "with no time left");
+
+            EngineSnapshot parsed;
+            Check.True(EngineSnapshot.TryParse(expired.ToText(), out parsed), "read back");
+            var copy = new Harness();
+            Check.True(copy.Engine.Restore(parsed), "restored");
+            Check.False(copy.Engine.CanResumeClock, "a clock with no time left cannot be set going");
+            Check.True(copy.Engine.Tick(), "time is up at the next look at the clock");
+            Check.Equal(QuestionStage.TimeUp, copy.Engine.Stage, "as in the original game");
+            Check.True(h.Engine.Tick(), "the original notices too");
+            SameGame(h.Engine, copy.Engine, "after time ran out");
+        }
+
+        [Test]
+        public static void SnapshotKeepsNamesWhateverTheyContain()
+        {
+            var names = new[] { "A=B", "Two\nLines", "Back\\slash \\u0041", "\u65E5\u672C \u8A9E", "x\r\ny\u2028z", "  Padded  " };
+            var engine = new GameEngine(Harness.MakeQuestions(), names);
+            string text = engine.Capture().ToText();
+            string plain = new Harness().Engine.Capture().ToText();
+            Check.Equal(plain.Split('\n').Length, text.Split('\n').Length, "a name never adds a line");
+            Check.Equal(
+                plain.Count(c => c == '='),
+                text.Count(c => c == '='),
+                "nor a '='");
+
+            EngineSnapshot parsed;
+            Check.True(EngineSnapshot.TryParse(text, out parsed), "read back");
+            Check.Sequence(engine.Contestants.Select(c => c.Name), parsed.ContestantNames, "the names in the snapshot");
+
+            var fresh = new Harness();
+            Check.True(fresh.Engine.Restore(parsed), "restored");
+            Check.Sequence(
+                new[] { "A=B", "Two\nLines", "Back\\slash \\u0041", "\u65E5\u672C \u8A9E", "x\r\ny\u2028z", "Padded" },
+                fresh.Engine.Contestants.Select(c => c.Name),
+                "the names in the engine");
+            Check.Equal(text, StateOf(fresh.Engine), "and the same text again");
+        }
+
+        [Test]
+        public static void SnapshotTextIsReadWithOtherLineEndings()
+        {
+            Harness h = AskAFriendOnQuestionSix();
+            string text = StateOf(h.Engine);
+            Check.True(text.StartsWith(EngineSnapshot.HeaderName + " " + EngineSnapshot.FormatVersion + "\r\n", StringComparison.Ordinal),
+                "the first line carries the version");
+            Check.True(text.EndsWith("\r\nend\r\n", StringComparison.Ordinal), "the last line closes the text");
+
+            EngineSnapshot parsed;
+            Check.True(EngineSnapshot.TryParse(text.Replace("\r\n", "\n"), out parsed), "plain line feeds");
+            Check.Equal(text, parsed.ToText(), "the same state");
+            Check.True(EngineSnapshot.TryParse("\uFEFF" + text, out parsed), "a byte order mark in front");
+            Check.True(EngineSnapshot.TryParse(text + "\r\n\r\n", out parsed), "empty lines after the end");
+            Check.True(EngineSnapshot.TryParse(text.Substring(0, text.Length - 2), out parsed), "no line break after the end");
+        }
+
+        private static Harness AskAFriendOnQuestionSix()
+        {
+            var h = new Harness();
+            h.AnswerCorrectly(5);
+            h.Open();
+            h.Advance(4);
+            Check.True(h.Engine.UseAskAFriend(), "Ask a Friend on question 6");
+            return h;
+        }
+
+        /// <summary>The text with the value of one line replaced.</summary>
+        private static string WithValue(string text, string key, string value)
+        {
+            int start = text.IndexOf("\r\n" + key + "=", StringComparison.Ordinal);
+            Check.True(start >= 0, "the text has a line for " + key);
+            start += 2;
+            int end = text.IndexOf("\r\n", start, StringComparison.Ordinal);
+            return text.Substring(0, start) + key + "=" + value + text.Substring(end);
+        }
+
+        private static void Refused(string text, string what)
+        {
+            EngineSnapshot parsed;
+            Check.False(EngineSnapshot.TryParse(text, out parsed), "refused: " + what);
+            Check.True(parsed == null, "no snapshot comes out: " + what);
+        }
+
+        [Test]
+        public static void DamagedSnapshotTextsAreRefused()
+        {
+            Harness h = AskAFriendOnQuestionSix();
+            string good = StateOf(h.Engine);
+            EngineSnapshot parsed;
+            Check.True(EngineSnapshot.TryParse(good, out parsed), "the undamaged text is accepted");
+
+            Refused(null, "no text");
+            Refused(string.Empty, "an empty text");
+            Refused("hello", "some other text");
+            Refused("\r\n\r\n", "empty lines only");
+            Refused(good.Replace(EngineSnapshot.HeaderName + " 1", EngineSnapshot.HeaderName + " 2"), "another version");
+            Refused(good.Replace(EngineSnapshot.HeaderName + " 1", EngineSnapshot.HeaderName), "no version");
+            Refused(good.Substring(0, good.Length / 2), "cut in half");
+            Refused(good.Substring(0, good.Length - "end\r\n".Length), "the last line missing");
+            Refused(good.Replace("\r\nend\r\n", "\r\nextra=1\r\nend\r\n"), "a line too many");
+            Refused(new string('x', 300000), "a very long text");
+
+            // Every line is needed, and none may come twice.
+            string[] lines = good.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var without = lines.Where((line, index) => index != i);
+                Refused(string.Join("\r\n", without) + "\r\n", "without the line " + lines[i]);
+
+                var twice = lines.Take(i + 1).Concat(lines.Skip(i));
+                Refused(string.Join("\r\n", twice) + "\r\n", "with twice the line " + lines[i]);
+            }
+
+            // Values that cannot be read.
+            Refused(WithValue(good, "questionNumber", "six"), "a word for a number");
+            Refused(WithValue(good, "questionNumber", "-6"), "a negative number");
+            Refused(WithValue(good, "questionNumber", "+6"), "a number with a sign");
+            Refused(WithValue(good, "questionNumber", " 6"), "a number with a space");
+            Refused(WithValue(good, "questionNumber", "6.0"), "a number with a decimal point");
+            Refused(WithValue(good, "questionNumber", "99999999999999999999999"), "a number far too large");
+            Refused(WithValue(good, "stage", "Bogus"), "an unknown stage");
+            Refused(WithValue(good, "stage", "4"), "a stage by number");
+            Refused(WithValue(good, "stage", "askafriendpaused"), "a stage in other letters");
+            Refused(WithValue(good, "clockRunning", "maybe"), "neither yes nor no");
+            Refused(WithValue(good, "player1.hasPass", "1"), "a flag by number");
+            Refused(WithValue(good, "selectedAnswer", "E"), "a choice that does not exist");
+            Refused(WithValue(good, "usedTeamLifelines", "AskAFriend,Bogus"), "an unknown lifeline");
+            Refused(WithValue(good, "player1.name", "Bad\\q"), "a name with a broken escape");
+            Refused(WithValue(good, "player1.name", "Bad\\u00"), "a name with a short escape");
+            Refused(WithValue(good, "player1.name", "Bad\\"), "a name ending in a lone backslash");
+
+            // Values out of range.
+            Refused(WithValue(good, "questions", "14"), "another number of questions");
+            Refused(WithValue(good, "questionNumber", "0"), "question 0");
+            Refused(WithValue(good, "questionNumber", "16"), "question 16");
+            Refused(WithValue(good, "line", "1,2,3,4,5,7"), "seat 7");
+            Refused(WithValue(good, "line", "0,2,3,4,5,6"), "seat 0");
+            Refused(WithValue(good, "line", "1,2,3,4,5,6,1"), "seven in the line");
+            Refused(WithValue(good, "clockTicks", "99999999999"), "more time than the question allows");
+            Refused(WithValue(good, "resumeSeconds", "45"), "a restart above the question's time");
+            Refused(WithValue(good, "resumeSeconds", "0"), "a restart at 0 seconds");
+            Refused(WithValue(good, "resumeSeconds", "20"), "a restart off the 15 second marks");
+            Refused(WithValue(good, "player1.name", string.Empty), "a player without a name");
+            Refused(WithValue(good, "player1.name", "   "), "a name of spaces");
+            Refused(WithValue(good, "outcomes", "Correct,Correct,Correct,Correct,Correct"), "too few outcomes");
+            Refused(WithValue(good, "levelsPlayed", "1,2,3,4,5,6"), "too few levels");
+
+            // Values that do not fit together.
+            Refused(WithValue(good, "questionNumber", "7"), "a question number that the answers so far do not reach");
+            Refused(WithValue(good, "questionNumber", "5"), "a question number behind the answers so far");
+            Refused(WithValue(good, "stage", "Hidden"), "a lifeline in use on a question not yet shown");
+            Refused(WithValue(good, "stage", "GameOver"), "a game over without a result");
+            Refused(WithValue(good, "stage", "Revealed"), "a reveal without an outcome");
+            Refused(WithValue(good, "stage", "AnswerLocked"), "a locked answer without an answer");
+            Refused(WithValue(good, "stage", "AudienceVoting"), "the audience voting on question 6");
+            Refused(WithValue(good, "stage", "DoubleDipFirstGuess"), "a Double Dip that was not used");
+            Refused(WithValue(good, "stage", "PassHandover"), "a handover without a Pass");
+            Refused(WithValue(good, "correctAnswers", "6"), "more correct answers than the questions show");
+            Refused(WithValue(good, "eliminations", "1"), "a knockout no question shows");
+            Refused(WithValue(good, "questionLevel", "7"), "a level that does not follow from the answers");
+            Refused(WithValue(good, "levelsPlayed", "2,2,3,4,5,6,0,0,0,0,0,0,0,0,0"), "levels that do not follow from the answers");
+            Refused(WithValue(good, "outcome", "Correct"), "an outcome while the question is open");
+            Refused(WithValue(good, "newPlayerThisQuestion", "yes"), "a new player after a correct answer");
+            Refused(WithValue(good, "line", "1,1,3,4,5,6"), "a player twice in the line");
+            Refused(WithValue(good, "line", "1,2,3,4,5"), "a player missing from the line");
+            Refused(WithValue(good, "line", string.Empty), "nobody in the line");
+            Refused(WithValue(good, "player2.outOnQuestion", "3"), "a knockout on a question answered correctly");
+            Refused(WithValue(good, "usedTeamLifelines", string.Empty), "Ask a Friend in use but not spent");
+            Refused(WithValue(good, "usedTeamLifelines", "Pass"), "Pass among the team lifelines");
+            Refused(WithValue(good, "usedTeamLifelines", "AskAFriend,AskAFriend"), "a lifeline spent twice");
+            Refused(WithValue(good, "usedTeamLifelines", "AskAFriend,AskTheAudience"), "Ask the Audience spent before question 11");
+            Refused(WithValue(good, "lifelinesClosed", "no"), "Ask a Friend without closing the lifelines");
+            Refused(WithValue(good, "clockRunning", "yes"), "a running clock while Ask a Friend holds it");
+            Refused(WithValue(good, "selectedAnswer", "A"), "an answer while Ask a Friend is on");
+            Refused(WithValue(good, "removedChoice", "B"), "a removed choice without Double Dip");
+            Refused(WithValue(good, "answerLockedByComputer", "yes"), "a computer answer without Trust the Computer");
+            Refused(WithValue(good, "doubleDipUsedThisQuestion", "yes"), "Double Dip used but not spent");
+            Refused(WithValue(good, "audienceUsedThisQuestion", "yes"), "the audience asked but the lifeline not spent");
+            Refused(WithValue(good, "audienceVotes", "1,2,3,4"), "votes without Ask the Audience");
+            Refused(WithValue(good, "forcedToAnswer", "yes"), "handed the question by nobody");
+            Refused(WithValue(good, "passedBy", "2"), "a Pass nobody was handed");
+            Refused(WithValue(good, "secondChanceTaken", "yes"), "the Second Chance before Question 15");
+            Refused(WithValue(good, "secondChanceValue", "1000000"), "a Second Chance amount without the Second Chance");
+            Refused(WithValue(good, "resultReason", "FinalQuestionCorrect"), "a result while the game is on");
+            Refused(WithValue(good, "resultPrize", "1000000"), "a prize while the game is on");
+            Refused(WithValue(good, "resultPlayer", "1"), "a winner while the game is on");
+
+            // A Pass that does not fit.
+            var p = new Harness();
+            p.Open();
+            Check.True(p.Engine.UsePass(), "pass on question 1");
+            string passed = StateOf(p.Engine);
+            Check.True(EngineSnapshot.TryParse(passed, out parsed), "the undamaged text is accepted");
+            Refused(WithValue(passed, "passedBy", "2"), "passed by the player now in the Hot Seat");
+            Refused(WithValue(passed, "passedBy", "7"), "passed by seat 7");
+            Refused(WithValue(passed, "player1.hasPass", "yes"), "passed and still holding the Pass");
+            Refused(WithValue(passed, "forcedToAnswer", "no"), "a handover without being handed the question");
+        }
+
+        [Test]
+        public static void SnapshotWithAnotherPrizeIsNotRestored()
+        {
+            var h = new Harness();
+            h.AnswerCorrectly(15);
+            Check.Equal(QuestionStage.GameOver, h.Engine.Stage, "the game is over");
+            string good = StateOf(h.Engine);
+            Check.Contains("\r\nresultPrize=1000000\r\n", good, "the prize is in the text");
+
+            EngineSnapshot parsed;
+            foreach (string prize in new[] { "2000000", "1000", "0", "999999" })
+            {
+                string changed = WithValue(good, "resultPrize", prize);
+                if (!EngineSnapshot.TryParse(changed, out parsed))
+                {
+                    continue;
+                }
+
+                var fresh = new Harness();
+                fresh.Open();
+                string before = StateOf(fresh.Engine);
+                Check.False(fresh.Engine.Restore(parsed), "a prize of " + prize + " is not the engine's prize");
+                Check.Equal(before, StateOf(fresh.Engine), "and the engine is left as it was");
+            }
+
+            // Changing the Second Chance or the result to make the prize fit is refused as well.
+            Refused(WithValue(WithValue(good, "secondChanceTaken", "yes"), "secondChanceValue", "1000000"),
+                "a Second Chance amount that the money tree did not offer");
+            Refused(WithValue(good, "resultReason", "FinalQuestionMissed"), "an ending that does not match the answer");
+            Refused(WithValue(good, "resultPlayer", "2"), "a winner who was not in the Hot Seat");
+
+            var other = new Harness();
+            Check.False(other.Engine.Restore(null), "no snapshot, nothing restored");
+            Check.True(EngineSnapshot.TryParse(good, out parsed), "the undamaged text is accepted");
+            Check.True(other.Engine.Restore(parsed), "and restored");
+            Check.Equal(1000000, other.Engine.Result.Prize, "with the prize the engine worked out");
+            Check.Equal(1, other.Engine.Result.Player.Seat, "for the player who won it");
+        }
+
+        [Test]
+        public static void RandomlyDamagedSnapshotTextsNeverBreakAGame()
+        {
+            // Texts from different moments of a game.
+            var texts = new List<string>();
+            var h = new Harness();
+            var walk = new Random(7);
+            for (int step = 0; step < 1500 && h.Engine.Stage != QuestionStage.GameOver; step++)
+            {
+                h.Engine.Tick();
+                texts.Add(StateOf(h.Engine));
+                List<Func<Harness, bool>> moves = LegalMoves(h, walk);
+                h.NextRandom = walk.Next(4);
+                moves[walk.Next(moves.Count)](h);
+            }
+
+            texts.Add(StateOf(h.Engine));
+
+            const string Letters = "0123456789-,=.\\ \r\nyesnoABCDabcdtrueNP";
+            var random = new Random(20261223);
+            int accepted = 0;
+            for (int round = 0; round < 3000; round++)
+            {
+                string text = texts[random.Next(texts.Count)];
+                var changed = new System.Text.StringBuilder(text);
+                int changes = 1 + random.Next(3);
+                for (int i = 0; i < changes; i++)
+                {
+                    int at = random.Next(changed.Length);
+                    switch (random.Next(3))
+                    {
+                        case 0:
+                            changed[at] = Letters[random.Next(Letters.Length)];
+                            break;
+                        case 1:
+                            changed.Remove(at, Math.Min(1 + random.Next(4), changed.Length - at));
+                            break;
+                        default:
+                            changed.Insert(at, Letters[random.Next(Letters.Length)]);
+                            break;
+                    }
+                }
+
+                // Whatever comes out, reading it must not fail; and what is accepted must be a game that
+                // can be played on to its end without anything going wrong.
+                EngineSnapshot parsed;
+                if (!EngineSnapshot.TryParse(changed.ToString(), out parsed))
+                {
+                    continue;
+                }
+
+                var g = new Harness();
+                if (!g.Engine.Restore(parsed))
+                {
+                    continue;
+                }
+
+                accepted++;
+                EngineSnapshot again;
+                Check.True(EngineSnapshot.TryParse(StateOf(g.Engine), out again), "round " + round + ": the restored game can be saved again");
+                for (int step = 0; step < 1500 && g.Engine.Stage != QuestionStage.GameOver; step++)
+                {
+                    g.Advance(0.5);
+                    g.Engine.Tick();
+                    List<Func<Harness, bool>> moves = LegalMoves(g, random);
+                    Check.True(moves.Count > 0, "round " + round + ": the restored game can be played on");
+                    g.NextRandom = random.Next(4);
+                    moves[random.Next(moves.Count)](g);
+                }
+
+                Describe(g.Engine);
+            }
+
+            Check.True(accepted < 3000, "damage is noticed");
         }
     }
 }

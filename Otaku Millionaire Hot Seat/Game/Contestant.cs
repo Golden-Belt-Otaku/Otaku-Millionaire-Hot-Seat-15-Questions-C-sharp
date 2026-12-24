@@ -6,15 +6,21 @@
         internal Contestant(int seat, string name)
         {
             Seat = seat;
-            Name = string.IsNullOrWhiteSpace(name) ? "Player " + seat : name.Trim();
+            Name = CleanName(seat, name);
             HasPass = true;
+        }
+
+        /// <summary>A name as the game keeps it: trimmed, and "Player 1" to "Player 6" when none was given.</summary>
+        internal static string CleanName(int seat, string name)
+        {
+            return string.IsNullOrWhiteSpace(name) ? "Player " + seat : name.Trim();
         }
 
         /// <summary>Starting position in the line, 1 to 6. The player in seat 1 takes the Hot Seat first.</summary>
         public int Seat { get; }
 
-        /// <summary>Name shown to the host.</summary>
-        public string Name { get; }
+        /// <summary>Name shown to the host. It only changes when a saved game is put back.</summary>
+        public string Name { get; internal set; }
 
         /// <summary>True until this contestant has used their one Pass.</summary>
         public bool HasPass { get; internal set; }

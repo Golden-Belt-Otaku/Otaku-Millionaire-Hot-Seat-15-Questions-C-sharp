@@ -85,6 +85,21 @@ namespace Otaku_Millionaire_Hot_Seat.Game
             _remainingWhenSet = TimeSpan.FromSeconds(seconds);
         }
 
+        /// <summary>
+        /// Stops the clock and puts back an exact reading taken earlier (see <see cref="GameEngine.Restore"/>).
+        /// The clock stays stopped until it is started again.
+        /// </summary>
+        internal void Restore(TimeSpan remaining)
+        {
+            if (remaining < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(remaining));
+            }
+
+            _running = false;
+            _remainingWhenSet = remaining;
+        }
+
         /// <summary>Starts counting down from whatever is on the clock.</summary>
         public void Start()
         {

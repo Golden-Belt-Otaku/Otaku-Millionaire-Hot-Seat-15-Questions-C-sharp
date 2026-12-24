@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -43,7 +44,15 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         private const uint SndLoop = 0x0008;
         private const uint SndFileName = 0x00020000;
 
+        /// <summary>
+        /// Told about a sound that is missing, that Windows would not play or whose replacement file was
+        /// passed over: once for each sound in a run of the program. The program sets it to its problem
+        /// log. The show goes on whatever happens here.
+        /// </summary>
+        internal static Action<Exception> ProblemFound = null;
+
         private readonly SoundBank _bank;
+        private readonly SoundProblemLog _problems = new SoundProblemLog(() => ProblemFound);
         private bool _nativeAvailable = true;
         private bool _muted;
 
@@ -92,9 +101,18 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         public void Play(string soundName, bool loop)
         {
             SoundClip clip = _bank.Find(soundName);
+            NoteReplacementPassedOver(soundName, clip != null);
             if (clip == null)
             {
-                Debug.WriteLine("Sound not found: " + soundName);
+                if (!string.IsNullOrEmpty(soundName))
+                {
+                    _problems.Tell(
+                        "missing",
+                        soundName,
+                        "The sound \"" + soundName + "\" is missing: it is not built in and there is no usable"
+                        + " file of that name in the Sounds folder. Nothing was played.");
+                }
+
                 Stop();
                 return;
             }
@@ -115,13 +133,48 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
                     : PlaySoundMemory(clip.Memory, IntPtr.Zero, flags | SndMemory);
                 if (!started)
                 {
-                    Debug.WriteLine("Windows could not play the sound: " + soundName);
+                    _problems.Tell(
+                        "refused",
+                        clip.Name,
+                        "Windows could not play the sound \"" + clip.Name + "\""
+                        + (clip.FilePath != null ? " from the file " + clip.FilePath : " (built in)") + ".");
                 }
             }
             catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
             {
                 _nativeAvailable = false;
-                Debug.WriteLine("Sound is unavailable on this computer: " + ex.Message);
+                _problems.Tell("unavailable", string.Empty, "Sound is unavailable on this computer: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// The sounds the show calls for that are missing altogether (see
+        /// <see cref="SoundBank.MissingShowSounds"/>). Nothing is loaded or played.
+        /// </summary>
+        public IReadOnlyList<string> MissingShowSounds()
+        {
+            return _bank.MissingShowSounds();
+        }
+
+        /// <summary>
+        /// The files in the Sounds folder that will not be used, with the reason (see
+        /// <see cref="SoundBank.CheckReplacements"/>). Nothing is loaded or played.
+        /// </summary>
+        public IReadOnlyList<RejectedReplacement> RejectedReplacements()
+        {
+            return _bank.CheckReplacements();
+        }
+
+        private void NoteReplacementPassedOver(string soundName, bool builtInPlays)
+        {
+            string reason = _bank.WhyRejected(soundName);
+            if (reason != null)
+            {
+                _problems.Tell(
+                    "replacement",
+                    soundName,
+                    "The file \"" + soundName + ".wav\" in the Sounds folder was not used: " + reason + "."
+                    + (builtInPlays ? " The built-in sound was played instead." : string.Empty));
             }
         }
 
@@ -140,7 +193,7 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
 
         public bool IsAvailable(string soundName)
         {
-            return _bank.Find(soundName) != null;
+            return _bank.Has(soundName);
         }
 
         private void StopNative()
@@ -167,6 +220,56 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         [DllImport("winmm.dll", EntryPoint = "PlaySoundW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool PlaySoundFile(string sound, IntPtr module, uint flags);
+    }
+
+    /// <summary>A problem with a sound, in words for the problem log.</summary>
+    public sealed class SoundProblemException : Exception
+    {
+        public SoundProblemException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Hands problems with sounds on, each one only the first time: the same sound is asked for again
+    /// with every question, and the log must not fill with one line said over and over.
+    /// </summary>
+    internal sealed class SoundProblemLog
+    {
+        private readonly HashSet<string> _told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Func<Action<Exception>> _listener;
+
+        /// <param name="listener">Gives whoever is to be told at this moment, or null when nobody is.</param>
+        public SoundProblemLog(Func<Action<Exception>> listener)
+        {
+            _listener = listener;
+        }
+
+        /// <summary>
+        /// Hands the problem on unless this kind of problem was handed on for this sound before. Returns
+        /// true when it was handed on now. A fault in the one who is told stays here: the show goes on.
+        /// </summary>
+        public bool Tell(string kind, string soundName, string message)
+        {
+            Debug.WriteLine(message);
+            try
+            {
+                Action<Exception> found = _listener != null ? _listener() : null;
+                if (found == null || !_told.Add(kind + "|" + soundName))
+                {
+                    return false;
+                }
+
+                found(new SoundProblemException(message));
+                return true;
+            }
+            catch (Exception)
+            {
+                // Noting a problem must never be the thing that stops the show.
+                return false;
+            }
+        }
     }
 
     /// <summary>An audio player that makes no sound; used by tests and when sound is not wanted.</summary>

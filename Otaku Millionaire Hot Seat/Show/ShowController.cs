@@ -47,8 +47,14 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             Lifeline.Pass, Lifeline.AskAFriend, Lifeline.TrustTheComputer, Lifeline.DoubleDip, Lifeline.AskTheAudience
         };
 
+        /// <summary>What is said in front of the hint after "Undo Last Step".</summary>
+        public const string UndoneNote = "Step undone. ";
+
+        /// <summary>What is said in front of the hint when an interrupted show has been resumed.</summary>
+        public const string ResumedNote = "Show resumed. ";
+
         /// <summary>Where a question stands from the host's point of view.</summary>
-        private enum Beat
+        internal enum Beat
         {
             /// <summary>The question is loaded; nothing of it is shown yet.</summary>
             Ready,
@@ -64,7 +70,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         }
 
         /// <summary>A step that leads away from a revealed question.</summary>
-        private enum AfterStep
+        internal enum AfterStep
         {
             NextPlayerIn,
             NextQuestion,
@@ -73,6 +79,26 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             ToLevelThree,
             ToLevelFour,
             ShowWinnings
+        }
+
+        /// <summary>A timed step that is under way: the main button waits for a piece of music to end.</summary>
+        internal enum WaitKind
+        {
+            None,
+
+            /// <summary>The audience result appears when its music ends.</summary>
+            AudienceResult,
+
+            /// <summary>The Level 3 money tree screen opens after the three beeps.</summary>
+            ThreeBeeps
+        }
+
+        /// <summary>The show as it stood just before a step that "Undo Last Step" can take back.</summary>
+        private sealed class UndoPoint
+        {
+            public EngineSnapshot Game;
+            public ControllerState State;
+            public string What;
         }
 
         /// <summary>What the main button does right now.</summary>
@@ -97,6 +123,8 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         private readonly IAudioPlayer _audio;
         private readonly Func<TimeSpan> _now;
         private readonly List<AfterStep> _after = new List<AfterStep>();
+        private readonly List<ShowEvent> _history = new List<ShowEvent>();
+        private readonly Func<int, int> _randomIndex;
 
         private ShowPhase _phase = ShowPhase.Opening;
         private int _step;
@@ -117,6 +145,14 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         private string _heldValue = string.Empty;
         private string _heldClock = string.Empty;
         private string _lastClock = string.Empty;
+        private WaitKind _wait;
+        private UndoPoint _undo;
+        private string _note = string.Empty;
+
+        // The answer the computer chose, and the question it chose it on (0: none yet). It is kept when
+        // the step is undone: Trust the Computer used again on that question gives the same answer.
+        private int _pickQuestion;
+        private int _pick;
         private PlayerView _player;
         private HostView _host;
 
@@ -141,11 +177,18 @@ namespace Otaku_Millionaire_Hot_Seat.Show
 
             _now = timeSource;
             _audio = audio ?? new SilentAudioPlayer();
-            _engine = new GameEngine(questions, contestantNames, timeSource, randomIndex);
+            _randomIndex = randomIndex ?? RandomIndex;
+            _engine = new GameEngine(questions, contestantNames, timeSource, ComputerIndex);
         }
 
         /// <summary>Raised after anything changed that either screen shows.</summary>
         public event EventHandler Changed;
+
+        /// <summary>
+        /// Raised after a step of the show: something the host did, or a timed step that came to its end.
+        /// It is not raised for the clock counting down. The host's window writes the show down then.
+        /// </summary>
+        public event EventHandler StepTaken;
 
         /// <summary>The rules and the state of the game.</summary>
         public GameEngine Engine
@@ -186,13 +229,21 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             }
         }
 
+        /// <summary>What happened in the show so far, for the record of results.</summary>
+        public IReadOnlyList<ShowEvent> History
+        {
+            get { return _history.AsReadOnly(); }
+        }
+
         // ================================================================== what the host does
 
         /// <summary>The host clicked the main button.</summary>
         public void Advance()
         {
+            _note = string.Empty;
             RunNextStep();
             Notify();
+            OnStepTaken();
         }
 
         /// <summary>Carries out what the main button offers right now, if it offers anything.</summary>
@@ -208,6 +259,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         /// <summary>The host clicked one of the four choices: it becomes the player's final answer.</summary>
         public void ChooseAnswer(AnswerChoice choice)
         {
+            _note = string.Empty;
             if (_phase == ShowPhase.Question && _beat == Beat.Play && _dueAction == null)
             {
                 QuestionStage before = _engine.Stage;
@@ -226,6 +278,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             }
 
             Notify();
+            OnStepTaken();
         }
 
         /// <summary>
@@ -235,9 +288,12 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         /// </summary>
         public void UseLifeline(Lifeline lifeline)
         {
+            _note = string.Empty;
             if (_phase == ShowPhase.Question && _beat == Beat.Play && _dueAction == null && !ClosedByTheBreak(lifeline))
             {
                 QuestionStage stage = _engine.Stage;
+                Contestant user = _engine.HotSeat;
+                UndoPoint before = TakeUndoPoint(LifelineName(lifeline) + " was used on Question " + _engine.QuestionNumber);
                 switch (lifeline)
                 {
                     case Lifeline.Pass:
@@ -245,9 +301,13 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                         {
                             RunNextStep();
                         }
-                        else if (_engine.UsePass() && _engine.QuestionNumber >= SoundNames.FirstNumberedQuestion)
+                        else if (_engine.UsePass())
                         {
-                            Play(SoundNames.NextPlayerIn);
+                            Used(lifeline, user, before);
+                            if (_engine.QuestionNumber >= SoundNames.FirstNumberedQuestion)
+                            {
+                                Play(SoundNames.NextPlayerIn);
+                            }
                         }
 
                         break;
@@ -259,6 +319,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                         }
                         else if (_engine.UseAskAFriend())
                         {
+                            Used(lifeline, user, before);
                             Play(SoundNames.AskAFriend);
                         }
 
@@ -271,6 +332,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                         }
                         else if (_engine.UseDoubleDip())
                         {
+                            Used(lifeline, user, before);
                             Play(SoundNames.DoubleDipFirstGuess);
                         }
 
@@ -279,6 +341,13 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                     case Lifeline.TrustTheComputer:
                         if (_engine.UseTrustTheComputer())
                         {
+                            Used(lifeline, user, before);
+                            if (_engine.SelectedAnswer.HasValue)
+                            {
+                                _pickQuestion = _engine.QuestionNumber;
+                                _pick = (int)_engine.SelectedAnswer.Value;
+                            }
+
                             PlayFinalAnswer();
                         }
 
@@ -287,6 +356,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                     case Lifeline.AskTheAudience:
                         if (_engine.UseAskTheAudience())
                         {
+                            Used(lifeline, user, before);
                             _pollVisible = false;
                             PlayLoop(SoundNames.AskLifelineSurvey);
                         }
@@ -296,6 +366,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             }
 
             Notify();
+            OnStepTaken();
         }
 
         /// <summary>
@@ -305,6 +376,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         /// </summary>
         public bool SubmitAudienceVotes(int votesA, int votesB, int votesC, int votesD)
         {
+            _note = string.Empty;
             bool accepted = false;
             if (_phase == ShowPhase.Question && _beat == Beat.Play)
             {
@@ -314,6 +386,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                 {
                     Play(SoundNames.AskLifelineResults);
                     Wait(
+                        WaitKind.AudienceResult,
                         _audio.DurationOf(SoundNames.AskLifelineResults),
                         "Restart Clock",
                         "The audience result appears on the Player Screen when the music ends.",
@@ -322,18 +395,495 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             }
 
             Notify();
+            OnStepTaken();
             return accepted;
         }
 
         /// <summary>The host clicked the Second Chance button on the Level 4 money tree screen.</summary>
         public void TakeSecondChance()
         {
-            if (CanTakeSecondChance && _engine.TakeSecondChance())
+            _note = string.Empty;
+            if (CanTakeSecondChance)
             {
-                _step = 4;
+                UndoPoint before = TakeUndoPoint("the Second Chance was taken");
+                if (_engine.TakeSecondChance())
+                {
+                    _undo = before;
+                    _step = 4;
+                }
             }
 
             Notify();
+            OnStepTaken();
+        }
+
+        // ================================================================== taking a step back
+
+        /// <summary>
+        /// True when "Undo Last Step" can take the show back: a lifeline was used, an answer was revealed
+        /// or the Second Chance was taken, and the winnings are not on screen yet.
+        /// </summary>
+        public bool CanUndo
+        {
+            get { return _undo != null && _phase != ShowPhase.Winnings; }
+        }
+
+        /// <summary>
+        /// The step "Undo Last Step" takes back, in words that end the sentence "The show goes back to
+        /// just before ...": "the answer to Question 7 was revealed". Empty when there is none.
+        /// </summary>
+        public string UndoDescription
+        {
+            get { return CanUndo ? _undo.What : string.Empty; }
+        }
+
+        /// <summary>
+        /// Takes the show back to just before the last lifeline that was used, the last answer that was
+        /// revealed or the taking of the Second Chance, whichever came last: the game, both screens and
+        /// the record of the show are as they were then. Every sound is stopped and none is played again.
+        /// <para>
+        /// The clock comes back stopped at the time it showed. When it was counting down at that moment,
+        /// the main button reads "Restart Clock": the clock then restarts at the 15 second mark at or
+        /// above that time (a clock that stood on a mark restarts at that mark), with the music of that mark. The answer or the lifeline the player
+        /// asked for can be clicked without restarting it.
+        /// </para>
+        /// <para>
+        /// One step can be taken back; it cannot be taken back again. The answer the computer chose for a
+        /// question stays its answer: Trust the Computer, undone and used again, locks in the same choice.
+        /// </para>
+        /// Returns false when there was nothing to take back.
+        /// </summary>
+        public bool Undo()
+        {
+            if (!CanUndo || !_engine.Restore(_undo.Game))
+            {
+                return false;
+            }
+
+            ControllerState state = _undo.State;
+            _undo = null;
+            Apply(state, true);
+            _audio.Stop();
+            _note = UndoneNote;
+            Notify();
+            OnStepTaken();
+            return true;
+        }
+
+        private UndoPoint TakeUndoPoint(string what)
+        {
+            return new UndoPoint { Game = _engine.Capture(), State = CaptureState(), What = what };
+        }
+
+        /// <summary>A lifeline has just been used: the step can be undone, and it goes on the record.</summary>
+        private void Used(Lifeline lifeline, Contestant user, UndoPoint before)
+        {
+            _undo = before;
+            Contestant now = _engine.HotSeat;
+            _history.Add(new ShowEvent(
+                _engine.QuestionNumber,
+                ShowEventKind.Lifeline,
+                user != null ? user.Seat : 0,
+                (int)lifeline,
+                lifeline == Lifeline.Pass && now != null ? now.Seat : 0));
+        }
+
+        /// <summary>A lifeline by the name the host knows it by.</summary>
+        public static string LifelineName(Lifeline lifeline)
+        {
+            switch (lifeline)
+            {
+                case Lifeline.Pass:
+                    return "Pass";
+                case Lifeline.AskAFriend:
+                    return "Ask a Friend";
+                case Lifeline.TrustTheComputer:
+                    return "Trust the Computer";
+                case Lifeline.DoubleDip:
+                    return "Double Dip";
+                default:
+                    return "Ask the Audience";
+            }
+        }
+
+        /// <summary>
+        /// The computer's choice for Trust the Computer. On a question it has already chosen an answer
+        /// for, it chooses that answer again.
+        /// </summary>
+        private int ComputerIndex(int count)
+        {
+            if (_engine != null && _pickQuestion == _engine.QuestionNumber && _pick >= 0 && _pick < count
+                && !_engine.RemovedChoice.HasValue)
+            {
+                return _pick;
+            }
+
+            return _randomIndex(count);
+        }
+
+        /// <summary>A random index below the count, every index equally likely.</summary>
+        private static int RandomIndex(int count)
+        {
+            if (count <= 1)
+            {
+                return 0;
+            }
+
+            uint range = (uint)count;
+            uint limit = uint.MaxValue - (uint.MaxValue % range);
+            var buffer = new byte[4];
+            using (var generator = System.Security.Cryptography.RandomNumberGenerator.Create())
+            {
+                uint value;
+                do
+                {
+                    generator.GetBytes(buffer);
+                    value = BitConverter.ToUInt32(buffer, 0);
+                }
+                while (value >= limit);
+
+                return (int)(value % range);
+            }
+        }
+
+        // ================================================================== writing the show down
+
+        /// <summary>
+        /// The show as it stands now, to be written down so that it can be carried on after the program
+        /// was closed in the middle of it (see <see cref="Resume"/>). Nothing in the show changes.
+        /// </summary>
+        public SavedShow Capture()
+        {
+            return new SavedShow(_engine.Questions.ToList(), _engine.Capture(), CaptureState(), DateTime.Now);
+        }
+
+        /// <summary>
+        /// Makes a show that carries on where the saved one stood: the same questions and names, the same
+        /// game and the same page for the host. Returns null when the saved show cannot be carried on
+        /// (it does not agree with itself).
+        /// <para>
+        /// No sound is played. The clock is stopped: when it was counting down, the main button reads
+        /// "Restart Clock" and the clock restarts at the 15 second mark at or above its time (see <see cref="Undo"/>). A
+        /// timed step that was under way counts as done; the lighting of the Level 1 money tree is
+        /// started again by the host. There is nothing to undo until the next step that can be undone.
+        /// </para>
+        /// </summary>
+        public static ShowController Resume(
+            SavedShow saved,
+            IAudioPlayer audio = null,
+            Func<TimeSpan> timeSource = null,
+            Func<int, int> randomIndex = null)
+        {
+            if (saved == null || saved.Game == null || saved.State == null)
+            {
+                return null;
+            }
+
+            ShowController show;
+            try
+            {
+                show = new ShowController(saved.Questions.ToList(), null, audio, timeSource, randomIndex);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+
+            if (!show._engine.Restore(saved.Game) || !show.Fits(saved.State))
+            {
+                return null;
+            }
+
+            show.Apply(saved.State, false);
+            switch (saved.State.Wait)
+            {
+                case WaitKind.AudienceResult:
+                    show._pollVisible = true;
+                    break;
+                case WaitKind.ThreeBeeps:
+                    show.EnterLevel(3);
+                    break;
+            }
+
+            if (show._phase == ShowPhase.LevelIntro && show._level == 1 && show._step == 2)
+            {
+                show._step = 1;
+            }
+
+            show._note = ResumedNote;
+            return show;
+        }
+
+        private ControllerState CaptureState()
+        {
+            return new ControllerState
+            {
+                Phase = _phase,
+                Step = _step,
+                Level = _level,
+                Beat = _beat,
+                Moved = _moved,
+                BreakStage = _breakStage,
+                PollVisible = _pollVisible,
+                SafeHavenJustWon = _safeHavenJustWon,
+                Blank = _blank,
+                After = _after.ToArray(),
+                HeldTopic = _heldTopic,
+                HeldValue = _heldValue,
+                HeldClock = _heldClock,
+                Wait = _dueAction != null ? _wait : WaitKind.None,
+                PickQuestion = _pickQuestion,
+                Pick = _pick,
+                History = _history.ToArray()
+            };
+        }
+
+        /// <summary>Puts the controller's own values back. The game itself has been put back before.</summary>
+        /// <param name="keepPick">True for "Undo Last Step": the computer's choice is not forgotten.</param>
+        private void Apply(ControllerState state, bool keepPick)
+        {
+            _phase = state.Phase;
+            _step = state.Step;
+            _level = state.Level;
+            _beat = state.Beat;
+            _moved = state.Moved;
+            _breakStage = state.BreakStage;
+            _pollVisible = state.PollVisible;
+            _safeHavenJustWon = state.SafeHavenJustWon;
+            _blank = state.Blank;
+            _after.Clear();
+            _after.AddRange(state.After);
+            _heldTopic = state.HeldTopic ?? string.Empty;
+            _heldValue = state.HeldValue ?? string.Empty;
+            _heldClock = state.HeldClock ?? string.Empty;
+            _history.Clear();
+            _history.AddRange(state.History);
+            if (!keepPick)
+            {
+                _pickQuestion = state.PickQuestion;
+                _pick = state.Pick;
+            }
+
+            _dueAction = null;
+            _wait = WaitKind.None;
+            _animationTick = 0;
+        }
+
+        /// <summary>
+        /// True when the values can be the controller's own next to the game as it now stands: every
+        /// number in its range, and the page for the host one that goes with the stage of the game.
+        /// </summary>
+        private bool Fits(ControllerState s)
+        {
+            if (s.After == null || s.History == null || s.BreakStage < 0 || s.BreakStage > 2
+                || s.PickQuestion < 0 || s.PickQuestion > GameEngine.QuestionCount
+                || s.Pick < 0 || s.Pick >= Question.ChoiceCount
+                || !Enum.IsDefined(typeof(Beat), s.Beat) || !Enum.IsDefined(typeof(WaitKind), s.Wait)
+                || s.After.Any(a => !Enum.IsDefined(typeof(AfterStep), a)))
+            {
+                return false;
+            }
+
+            QuestionStage stage = _engine.Stage;
+            int question = _engine.QuestionNumber;
+            foreach (ShowEvent e in s.History)
+            {
+                if (e == null || e.Question < 1 || e.Question > question
+                    || e.Seat < 0 || e.Seat > GameEngine.ContestantCount
+                    || e.OtherSeat < 0 || e.OtherSeat > GameEngine.ContestantCount
+                    || !Enum.IsDefined(typeof(ShowEventKind), e.Kind)
+                    || (e.Kind == ShowEventKind.Lifeline && !Enum.IsDefined(typeof(Lifeline), e.Value))
+                    || (e.Kind == ShowEventKind.Answer
+                        && (!Enum.IsDefined(typeof(QuestionOutcome), e.Value) || e.Value == (int)QuestionOutcome.None))
+                    || (e.Kind == ShowEventKind.SecondChance && (e.Value < 0 || e.Value > 2)))
+                {
+                    return false;
+                }
+            }
+
+            // The break of Question 10 is remembered until Question 11 is opened.
+            bool tenth = s.Phase == ShowPhase.Question
+                ? (s.Moved ? question - 1 : question) == 10
+                : s.Phase == ShowPhase.LevelIntro && s.Level == 3;
+            if (s.BreakStage != 0 && !tenth)
+            {
+                return false;
+            }
+
+            bool quiet = !s.Moved && !s.Blank && !s.PollVisible && s.After.Length == 0 && s.Wait == WaitKind.None;
+            switch (s.Phase)
+            {
+                case ShowPhase.Opening:
+                    return quiet && s.Step >= 0 && s.Step <= 3 && question == 1 && stage == QuestionStage.Hidden
+                           && s.History.Length == 0;
+
+                case ShowPhase.LevelIntro:
+                    if (!quiet || stage != QuestionStage.Hidden || s.Level < 1 || s.Level > 4
+                        || s.Step < 0 || s.Step > RulesStep(s.Level)
+                        || GameEngine.LevelOfQuestion(question) != s.Level
+                        || (question > 1 && GameEngine.LevelOfQuestion(question - 1) == s.Level))
+                    {
+                        return false;
+                    }
+
+                    // The Second Chance is offered on step 3 of Level 4 and nowhere else; once it is
+                    // taken the page stands on its last step.
+                    if (s.Level == 4 && s.Step == 3 && !_engine.SecondChanceAvailable)
+                    {
+                        return false;
+                    }
+
+                    return !_engine.SecondChanceTaken || (s.Level == 4 && s.Step == 4);
+
+                case ShowPhase.Question:
+                    break;
+
+                default:
+                    return false;
+            }
+
+            switch (s.Beat)
+            {
+                case Beat.Ready:
+                    return quiet && stage == QuestionStage.Hidden;
+
+                case Beat.Shown:
+                    return quiet && stage == QuestionStage.QuestionShown;
+
+                case Beat.Play:
+                    if (s.Moved || s.Blank || s.After.Length != 0 || s.Wait == WaitKind.ThreeBeeps
+                        || stage == QuestionStage.Hidden || stage == QuestionStage.QuestionShown
+                        || stage == QuestionStage.Revealed || stage == QuestionStage.GameOver)
+                    {
+                        return false;
+                    }
+
+                    if ((s.PollVisible || s.Wait == WaitKind.AudienceResult) && stage != QuestionStage.AudienceResults)
+                    {
+                        return false;
+                    }
+
+                    return !(s.PollVisible && s.Wait == WaitKind.AudienceResult);
+
+                default:
+                    if (s.PollVisible || s.Wait == WaitKind.AudienceResult)
+                    {
+                        return false;
+                    }
+
+                    int finished = s.Moved ? question - 1 : question;
+                    if (finished < 1 || stage != (s.Moved ? QuestionStage.Hidden : QuestionStage.Revealed))
+                    {
+                        return false;
+                    }
+
+                    // The three beeps are the only step that leaves nothing to do but wait.
+                    bool beeps = s.Wait == WaitKind.ThreeBeeps;
+                    if (beeps != (s.After.Length == 0) || s.Blank != beeps || (beeps && (!s.Moved || finished != 10)))
+                    {
+                        return false;
+                    }
+
+                    bool correct = _engine.OutcomeOf(finished) == QuestionOutcome.Correct;
+                    bool ends = !s.Moved && (finished == GameEngine.QuestionCount || _engine.PlayersRemaining == 0);
+                    List<AfterStep> all = AfterStepsFor(finished, correct, ends);
+                    return s.After.Length <= all.Count
+                           && s.After.SequenceEqual(all.Skip(all.Count - s.After.Length));
+            }
+        }
+
+        /// <summary>
+        /// The record of a finished show for the results file: when it ended, the six names, what
+        /// happened on each question that was played (who sat in the Hot Seat, the lifelines, right,
+        /// wrong or out of time, who went out), the Second Chance, and the prize and who won it. It has
+        /// no question texts and no answers. Empty until the winnings are shown.
+        /// </summary>
+        /// <param name="ended">The date and time written at the top.</param>
+        public string ResultsRecord(DateTime ended)
+        {
+            if (_phase != ShowPhase.Winnings)
+            {
+                return string.Empty;
+            }
+
+            var text = new System.Text.StringBuilder();
+            text.Append("Show ended: ").Append(ended.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append("\r\n");
+            text.Append("Players: ").Append(string.Join(", ", _engine.Contestants.Select(c => c.Name))).Append("\r\n");
+
+            int secondChance = -1;
+            for (int question = 1; question <= GameEngine.QuestionCount; question++)
+            {
+                var parts = new List<string>();
+                foreach (ShowEvent e in _history.Where(h => h.Question == question))
+                {
+                    string player = NameOfSeat(e.Seat);
+                    switch (e.Kind)
+                    {
+                        case ShowEventKind.Lifeline:
+                            parts.Add((Lifeline)e.Value == Lifeline.Pass
+                                ? player + " passed the question to " + NameOfSeat(e.OtherSeat) + "."
+                                : player + " used " + LifelineName((Lifeline)e.Value) + ".");
+                            break;
+
+                        case ShowEventKind.Answer:
+                            switch ((QuestionOutcome)e.Value)
+                            {
+                                case QuestionOutcome.Correct:
+                                    parts.Add(player + " answered correctly.");
+                                    break;
+                                case QuestionOutcome.TimedOut:
+                                    parts.Add(player + " ran out of time and is out.");
+                                    break;
+                                default:
+                                    parts.Add(player + " answered wrong and is out.");
+                                    break;
+                            }
+
+                            break;
+
+                        default:
+                            secondChance = e.Value;
+                            break;
+                    }
+                }
+
+                if (parts.Count > 0)
+                {
+                    text.Append("Question ").Append(question.ToString(CultureInfo.InvariantCulture)).Append(": ")
+                        .Append(string.Join(" ", parts)).Append("\r\n");
+                }
+            }
+
+            text.Append("Second Chance: ")
+                .Append(secondChance == 2
+                    ? "taken."
+                    : secondChance == 1
+                        ? "offered and not taken."
+                        : secondChance == 0 ? "not offered." : "Question 15 was not reached.")
+                .Append("\r\n");
+
+            HostView host = Host;
+            GameResult result = _engine.Result;
+            text.Append("Result: ").Append(host.Result).Append("\r\n");
+            text.Append("Prize: ").Append(host.AmountWon).Append("\r\n");
+            text.Append("Winner: ")
+                .Append(result != null && result.Prize > 0 && result.Player != null ? result.Player.Name : "nobody")
+                .Append("\r\n");
+            return text.ToString();
+        }
+
+        private string NameOfSeat(int seat)
+        {
+            return seat >= 1 && seat <= _engine.Contestants.Count ? _engine.Contestants[seat - 1].Name : "A player";
+        }
+
+        private void OnStepTaken()
+        {
+            EventHandler handler = StepTaken;
+            if (handler != null)
+            {
+                handler(this, EventArgs.Empty);
+            }
         }
 
         /// <summary>
@@ -343,12 +893,14 @@ namespace Otaku_Millionaire_Hot_Seat.Show
         public void Tick()
         {
             bool changed = false;
+            bool step = false;
 
             if (_phase == ShowPhase.Question)
             {
                 if (_engine.Tick())
                 {
                     changed = true;
+                    step = true;
                 }
 
                 string clock = ClockText();
@@ -368,6 +920,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                     if (tick >= TreeAnimationSeconds)
                     {
                         _step = 3;
+                        step = true;
                     }
 
                     changed = true;
@@ -380,11 +933,17 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                 _dueAction = null;
                 action();
                 changed = true;
+                step = true;
             }
 
             if (changed)
             {
                 Notify();
+            }
+
+            if (step)
+            {
+                OnStepTaken();
             }
         }
 
@@ -647,6 +1206,38 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                 : "If the final answer came in time, click that answer " + when + ".";
         }
 
+        /// <summary>
+        /// The hint while the clock waits after "Undo Last Step" or in a show that was resumed, in its
+        /// longest wording and with the longer of the two notes in front of it. The host's window keeps
+        /// room in its bar for this one as well.
+        /// </summary>
+        public static string HeldClockHint(string player)
+        {
+            return ResumedNote + HeldClockHint(player, true, "00.0", 45);
+        }
+
+        /// <summary>The hint while the clock waits after "Undo Last Step" or in a show that was resumed.</summary>
+        /// <param name="player">The player in the Hot Seat.</param>
+        /// <param name="lifelineOpen">True while a lifeline can be used on the question.</param>
+        /// <param name="clock">What the clock shows.</param>
+        /// <param name="seconds">The 15 second mark the clock restarts at.</param>
+        public static string HeldClockHint(string player, bool lifelineOpen, string clock, int seconds)
+        {
+            return "The clock is stopped at " + clock + ". Click the answer "
+                   + (lifelineOpen ? "or the lifeline " : string.Empty) + player + " asked for, or restart the clock at "
+                   + seconds.ToString(CultureInfo.InvariantCulture) + " seconds.";
+        }
+
+        /// <summary>
+        /// Where a clock that waits (see <see cref="GameEngine.ClockHeld"/>) restarts: the 15 second
+        /// mark at or above the time it shows. A clock that had just been started or restarted (it reads
+        /// 15.0, 30.0 or 45.0) gets that same time again, not 15 seconds more.
+        /// </summary>
+        private int HeldClockMark
+        {
+            get { return GameEngine.ClockMarkAtOrAbove(_engine.Clock.RemainingTenths, _engine.TimeLimitSeconds); }
+        }
+
         /// <summary>True when the clock has run out and the time-out has not been acted on yet.</summary>
         private bool ClockRanOut
         {
@@ -754,6 +1345,15 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             switch (_engine.Stage)
             {
                 case QuestionStage.ClockRunning:
+                    if (_engine.ClockHeld)
+                    {
+                        // After "Undo Last Step" or in a show that was resumed: the clock waits.
+                        return new Step(
+                            "Restart Clock",
+                            HeldClockHint(player, LifelineOrder.Any(l => _engine.IsUsableThisQuestion(l)), ClockText(), HeldClockMark),
+                            RestartHeldClock);
+                    }
+
                     // A lifeline is spoken of only while one can be used: not after Ask a Friend or
                     // Double Dip, not when the question was passed to a player who holds no other, and
                     // not on Question 15 after the Second Chance.
@@ -972,6 +1572,17 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             _after.Clear();
 
             int question = _engine.QuestionNumber;
+            if (question == GameEngine.QuestionCount)
+            {
+                // For the record: whether the Second Chance was offered, and whether it was taken.
+                _history.Add(new ShowEvent(
+                    question,
+                    ShowEventKind.SecondChance,
+                    0,
+                    _engine.SecondChanceTaken ? 2 : (_engine.SecondChanceAvailable ? 1 : 0),
+                    0));
+            }
+
             if (question == 1)
             {
                 Play(SoundNames.StartGame);
@@ -1006,12 +1617,18 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             int question = _engine.QuestionNumber;
             int value = _engine.QuestionValue;
             bool million = Cues.IsMillionYenQuestion(question, value);
+            Contestant player = _engine.HotSeat;
+            UndoPoint before = TakeUndoPoint(
+                (_engine.Stage == QuestionStage.DoubleDipFirstLocked
+                    ? "the first Double Dip answer to Question "
+                    : "the answer to Question ") + question + " was revealed");
 
             if (!_engine.Reveal())
             {
                 return;
             }
 
+            _undo = before;
             if (_engine.Stage == QuestionStage.DoubleDipSecondChance)
             {
                 Play(SoundNames.DoubleDipSecondChance);
@@ -1019,40 +1636,61 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             }
 
             bool correct = _engine.Outcome == QuestionOutcome.Correct;
+            _history.Add(new ShowEvent(
+                question,
+                ShowEventKind.Answer,
+                player != null ? player.Seat : 0,
+                (int)_engine.Outcome,
+                0));
             Play(correct ? Cues.Correct(question, value, million) : Cues.Wrong(question, million));
             _safeHavenJustWon = correct && value == MoneyTree.SafeHavenPrize;
             _pollVisible = false;
             _beat = Beat.After;
 
             _after.Clear();
-            if (question == GameEngine.QuestionCount || _engine.PlayersRemaining == 0)
+            _after.AddRange(AfterStepsFor(
+                question,
+                correct,
+                question == GameEngine.QuestionCount || _engine.PlayersRemaining == 0));
+        }
+
+        /// <summary>The steps that lead away from a question once its answer has been revealed.</summary>
+        /// <param name="question">The number of the question.</param>
+        /// <param name="correct">True when it was answered correctly.</param>
+        /// <param name="ends">True when the game ends with it.</param>
+        private static List<AfterStep> AfterStepsFor(int question, bool correct, bool ends)
+        {
+            var after = new List<AfterStep>();
+            if (ends)
             {
-                _after.Add(AfterStep.ShowWinnings);
-                return;
+                after.Add(AfterStep.ShowWinnings);
+                return after;
             }
 
             if (!correct)
             {
-                _after.Add(AfterStep.NextPlayerIn);
+                after.Add(AfterStep.NextPlayerIn);
             }
 
             switch (question)
             {
                 case 5:
-                    _after.Add(AfterStep.GoToBreak);
-                    _after.Add(AfterStep.BackFromBreak);
+                    after.Add(AfterStep.GoToBreak);
+                    after.Add(AfterStep.BackFromBreak);
                     break;
                 case 10:
-                    _after.Add(AfterStep.ToLevelThree);
+                    after.Add(AfterStep.ToLevelThree);
                     break;
                 case 14:
-                    _after.Add(AfterStep.GoToBreak);
-                    _after.Add(AfterStep.ToLevelFour);
+                    after.Add(AfterStep.GoToBreak);
+                    after.Add(AfterStep.ToLevelFour);
                     break;
                 default:
-                    _after.Add(AfterStep.NextQuestion);
+                    after.Add(AfterStep.NextQuestion);
                     break;
             }
+
+            return after;
         }
 
         private void RunAfterStep(AfterStep step)
@@ -1100,6 +1738,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                     _blank = true;
                     Play(SoundNames.ThreeBeeps);
                     Wait(
+                        WaitKind.ThreeBeeps,
                         _audio.DurationOf(SoundNames.ThreeBeeps),
                         "Show Level 3 Money Tree",
                         "Three beeps, then the Level 3 money tree screen opens.",
@@ -1119,6 +1758,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                 default:
                     _engine.Continue();
                     _phase = ShowPhase.Winnings;
+                    _undo = null;
                     PlayLoop(SoundNames.EndOfGame);
                     break;
             }
@@ -1153,15 +1793,47 @@ namespace Otaku_Millionaire_Hot_Seat.Show
             if (_engine.ResumeClock())
             {
                 _pollVisible = false;
-                if (_engine.QuestionNumber >= SoundNames.FirstNumberedQuestion)
-                {
-                    Play(Cues.ClockMusic(_engine.QuestionNumber, IsMillionYenQuestion, seconds));
-                }
+                PlayRestartMusic(seconds);
             }
         }
 
-        private void Wait(TimeSpan time, string caption, string hint, Action then)
+        /// <summary>
+        /// Restarts a clock that waits after "Undo Last Step" or in a show that was resumed: at the
+        /// 15 second mark at or above the time it shows, with the music of that mark.
+        /// </summary>
+        private void RestartHeldClock()
         {
+            if (!_engine.ClockHeld || !_engine.CanResumeClock)
+            {
+                return;
+            }
+
+            int seconds = HeldClockMark;
+            _engine.Clock.Set(seconds);
+            if (_engine.ResumeClock())
+            {
+                PlayRestartMusic(seconds);
+            }
+        }
+
+        /// <summary>The music under a clock that is restarted at the given number of seconds.</summary>
+        private void PlayRestartMusic(int seconds)
+        {
+            if (_engine.QuestionNumber >= SoundNames.FirstNumberedQuestion)
+            {
+                Play(Cues.ClockMusic(_engine.QuestionNumber, IsMillionYenQuestion, seconds));
+            }
+            else if (_audio.NowPlaying != SoundNames.Level1QuestionMusic || !_audio.IsLooping)
+            {
+                // Questions 1 to 5 share one looping piece, which runs on through a Pass. It is silent
+                // only after "Undo Last Step" or in a show that was resumed.
+                PlayLoop(SoundNames.Level1QuestionMusic);
+            }
+        }
+
+        private void Wait(WaitKind kind, TimeSpan time, string caption, string hint, Action then)
+        {
+            _wait = kind;
             _waitCaption = caption;
             _waitHint = hint;
             _dueAt = _now() + (time > TimeSpan.Zero ? time : TimeSpan.Zero);
@@ -1596,7 +2268,7 @@ namespace Otaku_Millionaire_Hot_Seat.Show
                 Phase = _phase,
                 StepCaption = step.Caption ?? string.Empty,
                 StepEnabled = step.Enabled,
-                Hint = step.Hint ?? string.Empty,
+                Hint = _note + (step.Hint ?? string.Empty),
                 NeedsAudienceVotes = step.NeedsAudienceVotes
             };
 

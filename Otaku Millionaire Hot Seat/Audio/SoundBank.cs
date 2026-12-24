@@ -39,11 +39,34 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         internal object KeepAlive { get; }
     }
 
+    /// <summary>A file in the Sounds folder that is not used in place of the built-in sound.</summary>
+    public sealed class RejectedReplacement
+    {
+        internal RejectedReplacement(string fileName, string reason)
+        {
+            FileName = fileName;
+            Reason = reason;
+        }
+
+        /// <summary>Name of the file with its extension, for example "OpeningTheme.wav".</summary>
+        public string FileName { get; }
+
+        /// <summary>Why the file is not used, in words for the host: "it is not a WAV file, ...".</summary>
+        public string Reason { get; }
+
+        /// <summary>The file name and the reason on one line.</summary>
+        public override string ToString()
+        {
+            return FileName + " - " + Reason;
+        }
+    }
+
     /// <summary>
     /// Finds the show's sounds. Every WAV file in the project's Resources folder is embedded in the program
     /// under the name "Sounds/&lt;file name&gt;". A WAV file with the same name placed in a "Sounds" folder next
     /// to the program replaces the built-in one, so music can be swapped without rebuilding. A file there
-    /// that cannot be opened or is not a WAV file is passed over.
+    /// that cannot be opened, is not a WAV file or is not plain PCM (a compressed WAV file, which Windows
+    /// would refuse to play) is passed over and remembered by name, see <see cref="RejectedReplacements"/>.
     /// </summary>
     public sealed class SoundBank
     {
@@ -58,6 +81,7 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         private readonly Dictionary<string, string> _embedded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, SoundClip> _clips = new Dictionary<string, SoundClip>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _rejected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         /// <param name="assembly">Assembly holding the embedded sounds; null uses this program.</param>
         /// <param name="overrideFolder">Folder of replacement WAV files; null uses the "Sounds" folder next
@@ -84,10 +108,99 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
             get { return _embedded.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(); }
         }
 
-        /// <summary>Sound names that were asked for but could not be found.</summary>
+        /// <summary>Sound names that were asked for with <see cref="Find"/> but could not be found. This
+        /// says nothing about sounds that were never asked for: see <see cref="MissingShowSounds"/>.</summary>
         public IReadOnlyCollection<string> MissingNames
         {
             get { return _missing.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(); }
+        }
+
+        /// <summary>
+        /// The files in the Sounds folder that were passed over so far, by file name. A file gets here
+        /// when its sound is asked for, or all at once with <see cref="CheckReplacements"/>.
+        /// </summary>
+        public IReadOnlyList<RejectedReplacement> RejectedReplacements
+        {
+            get
+            {
+                return _rejected
+                    .OrderBy(r => r.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(r => new RejectedReplacement(r.Key + ".wav", r.Value))
+                    .ToList();
+            }
+        }
+
+        /// <summary>
+        /// Looks at every WAV file in the Sounds folder and returns the ones that will not be used, with
+        /// the reason. Only the first few bytes of each file are read and nothing is played.
+        /// </summary>
+        public IReadOnlyList<RejectedReplacement> CheckReplacements()
+        {
+            if (!string.IsNullOrEmpty(_overrideFolder))
+            {
+                // A file that was remembered may have been put right or taken away since.
+                foreach (string name in _rejected.Keys.ToList())
+                {
+                    LoadOverride(name);
+                }
+
+                try
+                {
+                    if (Directory.Exists(_overrideFolder))
+                    {
+                        foreach (string path in Directory.GetFiles(_overrideFolder, "*.wav"))
+                        {
+                            // "*.wav" also finds "x.wave" and the like, which are never used.
+                            if (string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase))
+                            {
+                                LoadOverride(Path.GetFileNameWithoutExtension(path));
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                                           ex is ArgumentException || ex is NotSupportedException ||
+                                           ex is System.Security.SecurityException)
+                {
+                    // A folder that cannot be listed has no replacements to report.
+                }
+            }
+
+            return RejectedReplacements;
+        }
+
+        /// <summary>Why the file of this sound in the Sounds folder was passed over, or null when it was
+        /// not (or was not looked at yet).</summary>
+        public string WhyRejected(string name)
+        {
+            string reason;
+            return !string.IsNullOrEmpty(name) && _rejected.TryGetValue(name, out reason) ? reason : null;
+        }
+
+        /// <summary>
+        /// True when the sound exists, built in or as a usable file in the Sounds folder. Nothing is
+        /// loaded or played: at most the first few bytes of one file are read.
+        /// </summary>
+        public bool Has(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            return _clips.ContainsKey(name) || _embedded.ContainsKey(name) || LoadOverride(name) != null;
+        }
+
+        /// <summary>
+        /// The sounds the show calls for (<see cref="SoundNames.All"/>) that are missing altogether: not
+        /// built in and not a usable file in the Sounds folder. Nothing is loaded or played.
+        /// </summary>
+        public IReadOnlyList<string> MissingShowSounds()
+        {
+            return SoundNames.All
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(n => !Has(n))
+                .ToList();
         }
 
         /// <summary>Finds a sound by name. Returns null (and remembers the name as missing) when there is none.</summary>
@@ -111,6 +224,7 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
                 return null;
             }
 
+            _missing.Remove(name);
             _clips[name] = clip;
             return clip;
         }
@@ -134,27 +248,41 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
                 return null;
             }
 
+            bool there = false;
             try
             {
                 string path = Path.Combine(_overrideFolder, name + ".wav");
                 if (!File.Exists(path))
                 {
+                    _rejected.Remove(name);
                     return null;
                 }
 
+                there = true;
                 using (FileStream stream = File.OpenRead(path))
                 {
-                    // A file that is no WAV file (an MP3 with a new name, an empty or cut-off file) would
-                    // play nothing at all: the built-in sound is used instead.
-                    TimeSpan duration = WaveHeader.ReadDuration(stream);
-                    return duration > TimeSpan.Zero
-                        ? new SoundClip(name, IntPtr.Zero, stream.Length, path, duration, null)
-                        : null;
+                    // A file that is no WAV file (an MP3 with a new name, an empty or cut-off file) or a
+                    // compressed WAV file would play nothing at all: the built-in sound is used instead.
+                    TimeSpan duration;
+                    string reason = WaveHeader.WhyNotPlayable(stream, out duration);
+                    if (reason != null)
+                    {
+                        _rejected[name] = reason;
+                        return null;
+                    }
+
+                    _rejected.Remove(name);
+                    return new SoundClip(name, IntPtr.Zero, stream.Length, path, duration, null);
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                                        ex is ArgumentException || ex is NotSupportedException)
             {
+                if (there)
+                {
+                    _rejected[name] = WaveHeader.CouldNotBeOpened;
+                }
+
                 return null;
             }
         }
@@ -235,12 +363,69 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         }
     }
 
-    /// <summary>Reads just enough of a WAV file to know how long it plays.</summary>
+    /// <summary>Reads just enough of a WAV file to know how long it plays and whether Windows can play it.</summary>
     public static class WaveHeader
     {
+        /// <summary>Format number of plain PCM sound, the only kind the program plays.</summary>
+        public const int PcmFormat = 1;
+
+        /// <summary>Format number of the long form of the header, which names the real format further on.</summary>
+        public const int ExtensibleFormat = 0xFFFE;
+
+        /// <summary>Reason given for a file that is there but cannot be opened.</summary>
+        internal const string CouldNotBeOpened = "it could not be opened";
+
+        // The end that every format name of the long header shares; the two bytes before it are the
+        // format number (1 for PCM).
+        private static readonly byte[] FormatNameEnd =
+        {
+            0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71
+        };
+
         /// <summary>Playing time of the WAV data in the stream, or zero when the header is not understood.</summary>
         public static TimeSpan ReadDuration(Stream stream)
         {
+            int format;
+            return Read(stream, out format);
+        }
+
+        /// <summary>
+        /// Says why the WAV data in the stream cannot be used as a sound, in words for the host, or
+        /// returns null when it can: a WAV file with plain PCM sound in it.
+        /// </summary>
+        public static string WhyNotPlayable(Stream stream)
+        {
+            TimeSpan duration;
+            return WhyNotPlayable(stream, out duration);
+        }
+
+        /// <summary>As <see cref="WhyNotPlayable(Stream)"/>, and gives the playing time as well.</summary>
+        public static string WhyNotPlayable(Stream stream, out TimeSpan duration)
+        {
+            int format;
+            duration = Read(stream, out format);
+            if (duration <= TimeSpan.Zero)
+            {
+                return "it is not a WAV file, or it is empty or cut off";
+            }
+
+            if (format != PcmFormat)
+            {
+                return "its sound is stored in a way this program cannot play (WAV format "
+                       + format.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                       + "); save it again as a plain PCM WAV file";
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Reads the header. <paramref name="format"/> is the format number of the sound: 1 for plain
+        /// PCM, also when the long form of the header says so; 0 when no format was read.
+        /// </summary>
+        private static TimeSpan Read(Stream stream, out int format)
+        {
+            format = 0;
             try
             {
                 var reader = new BinaryReader(stream, Encoding.ASCII, true);
@@ -265,10 +450,21 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
 
                     if (id == "fmt " && size >= 16)
                     {
-                        reader.ReadUInt16();
+                        format = reader.ReadUInt16();
                         reader.ReadUInt16();
                         reader.ReadUInt32();
                         bytesPerSecond = reader.ReadUInt32();
+                        if (format == ExtensibleFormat && size >= 40)
+                        {
+                            // Block size, bits, size of the extra part, valid bits and speaker places
+                            // come first; then the name of the real format.
+                            reader.ReadBytes(12);
+                            byte[] formatName = reader.ReadBytes(16);
+                            if (formatName.Length == 16 && EndsAsFormatName(formatName))
+                            {
+                                format = formatName[0] | (formatName[1] << 8);
+                            }
+                        }
                     }
                     else if (id == "data")
                     {
@@ -294,6 +490,19 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
             }
 
             return TimeSpan.Zero;
+        }
+
+        private static bool EndsAsFormatName(byte[] formatName)
+        {
+            for (int i = 0; i < FormatNameEnd.Length; i++)
+            {
+                if (formatName[i + 2] != FormatNameEnd[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

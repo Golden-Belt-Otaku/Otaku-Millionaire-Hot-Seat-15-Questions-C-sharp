@@ -215,6 +215,20 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// </summary>
         internal Action<AudienceVotesDialog> VotesDialogOpening { get; set; }
 
+        private const string TrustTheComputerTitle = "Trust the Computer";
+        private const string TrustTheComputerQuestion =
+            "Use Trust the Computer?\r\n\r\n"
+            + "The computer picks one of the choices and locks it in as the final answer. "
+            + "The player must accept it, and it cannot be changed.";
+
+        private bool _askingAboutComputer;
+
+        /// <summary>
+        /// Answers the question "Use Trust the Computer?" in place of the message box. For programs that
+        /// drive the page without a person, such as the preview program; null (the default) asks the host.
+        /// </summary>
+        internal Func<string, bool> ConfirmTrustTheComputer { get; set; }
+
         /// <summary>Creates the page. It shows nothing until <see cref="Render"/> is given a view.</summary>
         public QuestionPage()
         {
@@ -1148,12 +1162,66 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 }
             }
 
+            // Trust the Computer locks in an answer that the host cannot change, so one click on its
+            // picture is not enough: the host is asked first. The clock runs on while the question is
+            // open, as it does for every other question the program asks. Should it run out meanwhile,
+            // "Yes" still uses the lifeline: the player asked for it in time.
+            if (Lifelines[index] == Lifeline.TrustTheComputer)
+            {
+                if (_askingAboutComputer)
+                {
+                    return;
+                }
+
+                bool use;
+                _askingAboutComputer = true;
+                try
+                {
+                    use = ConfirmComputer();
+                }
+                finally
+                {
+                    _askingAboutComputer = false;
+                }
+
+                if (IsDisposed)
+                {
+                    return;
+                }
+
+                // Two quick taps on Enter answer the question and would then press the main button.
+                OnStepDone();
+                if (!use || !ReferenceEquals(controller, Controller))
+                {
+                    return;
+                }
+            }
+
             _sincePicture.Restart();
             _pictureAt = Environment.TickCount;
             controller.UseLifeline(Lifelines[index]);
 
             // The step is over only now (see HostPage.Advance): the time counts from here.
             _pictureAt = Environment.TickCount;
+        }
+
+        private bool ConfirmComputer()
+        {
+            Func<string, bool> ask = ConfirmTrustTheComputer;
+            if (ask != null)
+            {
+                return ask(TrustTheComputerQuestion);
+            }
+
+            // "No" is the button under Enter and Space.
+            DialogResult answer = MessageBox.Show(
+                FindForm(),
+                TrustTheComputerQuestion,
+                TrustTheComputerTitle,
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+            return answer == DialogResult.Yes;
         }
 
         /// <summary>Opens the vote entry and hands the four numbers to the show when the host confirms them.</summary>

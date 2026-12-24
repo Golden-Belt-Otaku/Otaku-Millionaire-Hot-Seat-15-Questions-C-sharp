@@ -35,7 +35,7 @@
         /// <summary>Gold with black text: the top of the tree in the lifeline presentation.</summary>
         Gold,
 
-        /// <summary>Gold with white text: the top prize that is left after players were knocked out.</summary>
+        /// <summary>Gold with black text: the top prize that is left after players were knocked out.</summary>
         TopPrize
     }
 

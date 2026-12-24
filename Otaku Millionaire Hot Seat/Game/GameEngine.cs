@@ -584,7 +584,6 @@ namespace Otaku_Millionaire_Hot_Seat.Game
 
             Contestant player = HotSeat;
             bool correct = Outcome == QuestionOutcome.Correct;
-            int valuePlayedFor = QuestionValue;
 
             if (!correct)
             {
@@ -593,16 +592,14 @@ namespace Otaku_Millionaire_Hot_Seat.Game
 
             if (QuestionNumber == QuestionCount)
             {
-                End(
-                    correct ? GameEndReason.FinalQuestionCorrect : GameEndReason.FinalQuestionMissed,
-                    correct ? valuePlayedFor : MoneyTree.SafeHavenPrize,
-                    player);
+                GameEndReason reason = correct ? GameEndReason.FinalQuestionCorrect : GameEndReason.FinalQuestionMissed;
+                End(reason, PrizeFor(reason), player);
                 return true;
             }
 
             if (_line.Count == 0)
             {
-                End(GameEndReason.LastPlayerEliminated, SafeHavenReached ? MoneyTree.SafeHavenPrize : 0, player);
+                End(GameEndReason.LastPlayerEliminated, PrizeFor(GameEndReason.LastPlayerEliminated), player);
                 return true;
             }
 
@@ -847,7 +844,19 @@ namespace Otaku_Millionaire_Hot_Seat.Game
             return true;
         }
 
-        /// <summary>True when the clock is stopped for a lifeline and can be restarted.</summary>
+        /// <summary>
+        /// True when a question is in play with its clock held still. This only happens after
+        /// <see cref="Restore"/> put back a moment at which the clock was counting down: the clock then
+        /// waits at the time it showed, until <see cref="ResumeClock"/> lets it run on. Answers and
+        /// lifelines can be entered meanwhile, as with a running clock.
+        /// </summary>
+        public bool ClockHeld
+        {
+            get { return Stage == QuestionStage.ClockRunning && !Clock.IsRunning; }
+        }
+
+        /// <summary>True when the clock is stopped for a lifeline, or held after a restore
+        /// (<see cref="ClockHeld"/>) with time left on it, and can be restarted.</summary>
         public bool CanResumeClock
         {
             get
@@ -855,11 +864,13 @@ namespace Otaku_Millionaire_Hot_Seat.Game
                 return Stage == QuestionStage.PassHandover
                        || Stage == QuestionStage.AskAFriendPaused
                        || Stage == QuestionStage.DoubleDipSecondChance
-                       || Stage == QuestionStage.AudienceResults;
+                       || Stage == QuestionStage.AudienceResults
+                       || (ClockHeld && !Clock.IsExpired);
             }
         }
 
-        /// <summary>Restarts the clock after a lifeline, from <see cref="PendingClockSeconds"/>.</summary>
+        /// <summary>Restarts the clock after a lifeline, from <see cref="PendingClockSeconds"/>. A clock held
+        /// after a restore (<see cref="ClockHeld"/>) runs on from the exact time it shows instead.</summary>
         public bool ResumeClock()
         {
             if (!CanResumeClock)
@@ -867,10 +878,187 @@ namespace Otaku_Millionaire_Hot_Seat.Game
                 return false;
             }
 
-            Clock.Set(_resumeSeconds);
+            if (!ClockHeld)
+            {
+                Clock.Set(_resumeSeconds);
+            }
+
             Clock.Start();
             Stage = QuestionStage.ClockRunning;
             return true;
+        }
+
+        // ------------------------------------------------------------------ capture and restore
+
+        /// <summary>
+        /// Takes down the complete state of the game at this moment: everything the engine holds beyond the
+        /// questions themselves. Nothing in the game changes. The snapshot can be kept in memory (to step
+        /// back to it) or written out as text (to carry on after the program was closed).
+        /// </summary>
+        public EngineSnapshot Capture()
+        {
+            return new EngineSnapshot(CaptureState());
+        }
+
+        /// <summary>
+        /// Puts the game back to exactly the state of the snapshot, names included. The clock is left
+        /// stopped at the time it showed; when it was counting down at that moment it is held
+        /// (<see cref="ClockHeld"/>) and only runs again through <see cref="ResumeClock"/>. Nothing the
+        /// computer chose before is chosen again: an answer locked in by Trust the Computer comes back as it
+        /// was.
+        /// <para>
+        /// Returns false and changes nothing when there is no snapshot, when it was made for another number
+        /// of questions or players, or when its final prize is not the prize this engine works out for that
+        /// ending.
+        /// </para>
+        /// </summary>
+        public bool Restore(EngineSnapshot snapshot)
+        {
+            if (snapshot == null || !Fits(snapshot.State))
+            {
+                return false;
+            }
+
+            EngineState before = CaptureState();
+            Apply(snapshot.State);
+            if (Result != null && Result.Prize != PrizeFor(Result.Reason))
+            {
+                // Refused: the game goes back to where it was, with its clock running on if it was running.
+                Apply(before);
+                if (before.ClockRunning)
+                {
+                    Clock.Start();
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private EngineState CaptureState()
+        {
+            var state = new EngineState();
+            state.QuestionCount = QuestionCount;
+            state.QuestionNumber = QuestionNumber;
+            state.Stage = Stage;
+            state.CorrectAnswers = CorrectAnswers;
+            state.Eliminations = Eliminations;
+            state.QuestionLevel = QuestionLevel;
+            state.NewPlayerThisQuestion = NewPlayerThisQuestion;
+            state.Outcome = Outcome;
+            state.SelectedAnswer = SelectedAnswer;
+            state.RemovedChoice = RemovedChoice;
+            state.AnswerLockedByComputer = AnswerLockedByComputer;
+            state.ForcedToAnswer = ForcedToAnswer;
+            state.PassedBySeat = PassedBy != null ? PassedBy.Seat : 0;
+            state.LifelinesClosed = LifelinesClosed;
+            state.AudienceUsedThisQuestion = AudienceUsedThisQuestion;
+            state.DoubleDipUsedThisQuestion = DoubleDipUsedThisQuestion;
+            state.UsedTeamLifelines = _usedTeamLifelines.OrderBy(l => (int)l).ToArray();
+            state.AudienceVotes = _audienceVotes == null ? null : (int[])_audienceVotes.Clone();
+            state.SecondChanceTaken = SecondChanceTaken;
+            state.SecondChanceValue = _secondChanceValue;
+            state.ResumeSeconds = _resumeSeconds;
+            state.ClockTicks = Clock.Remaining.Ticks;
+            state.ClockRunning = Clock.IsRunning;
+            state.Outcomes = (QuestionOutcome[])_outcomes.Clone();
+            state.LevelsPlayed = (int[])_levelsPlayed.Clone();
+            state.LineSeats = _line.Select(c => c.Seat).ToArray();
+            state.Names = _contestants.Select(c => c.Name).ToArray();
+            state.HasPass = _contestants.Select(c => c.HasPass).ToArray();
+            state.EliminatedOn = _contestants.Select(c => c.IsEliminated ? c.EliminatedOnQuestion : 0).ToArray();
+            state.ResultReason = Result != null ? Result.Reason : GameEndReason.None;
+            state.ResultPrize = Result != null ? Result.Prize : 0;
+            state.ResultPlayerSeat = Result != null && Result.Player != null ? Result.Player.Seat : 0;
+            return state;
+        }
+
+        /// <summary>True when the values can be put into this engine without anything being out of range.</summary>
+        private static bool Fits(EngineState state)
+        {
+            if (state == null
+                || state.QuestionCount != QuestionCount
+                || state.QuestionNumber < 1 || state.QuestionNumber > QuestionCount
+                || state.QuestionLevel < 1 || state.QuestionLevel > MoneyTree.LevelCount
+                || state.Eliminations < 0 || state.Eliminations > ContestantCount
+                || state.ResumeSeconds < 0 || state.ClockTicks < 0
+                || state.Outcomes == null || state.Outcomes.Length != QuestionCount
+                || state.LevelsPlayed == null || state.LevelsPlayed.Length != QuestionCount
+                || state.Names == null || state.Names.Length != ContestantCount
+                || state.HasPass == null || state.HasPass.Length != ContestantCount
+                || state.EliminatedOn == null || state.EliminatedOn.Length != ContestantCount
+                || state.UsedTeamLifelines == null
+                || state.LineSeats == null || state.LineSeats.Length > ContestantCount
+                || state.LineSeats.Any(seat => seat < 1 || seat > ContestantCount)
+                || state.PassedBySeat < 0 || state.PassedBySeat > ContestantCount
+                || state.ResultPlayerSeat < 0 || state.ResultPlayerSeat > ContestantCount
+                || (state.AudienceVotes != null
+                    && (state.AudienceVotes.Length != Question.ChoiceCount || state.AudienceVotes.Any(v => v < 0))))
+            {
+                return false;
+            }
+
+            // A game that is over names its ending and the player it ended on; a game in play has a
+            // player in the Hot Seat.
+            bool over = state.Stage == QuestionStage.GameOver;
+            return over
+                ? state.ResultReason != GameEndReason.None && state.ResultPlayerSeat != 0
+                : state.ResultReason == GameEndReason.None && state.LineSeats.Length > 0;
+        }
+
+        private void Apply(EngineState state)
+        {
+            for (int i = 0; i < ContestantCount; i++)
+            {
+                Contestant contestant = _contestants[i];
+                contestant.Name = Contestant.CleanName(contestant.Seat, state.Names[i]);
+                contestant.HasPass = state.HasPass[i];
+                contestant.IsEliminated = state.EliminatedOn[i] != 0;
+                contestant.EliminatedOnQuestion = state.EliminatedOn[i];
+            }
+
+            _line.Clear();
+            foreach (int seat in state.LineSeats)
+            {
+                _line.Add(_contestants[seat - 1]);
+            }
+
+            _usedTeamLifelines.Clear();
+            foreach (Lifeline lifeline in state.UsedTeamLifelines)
+            {
+                _usedTeamLifelines.Add(lifeline);
+            }
+
+            Array.Copy(state.Outcomes, _outcomes, QuestionCount);
+            Array.Copy(state.LevelsPlayed, _levelsPlayed, QuestionCount);
+
+            QuestionNumber = state.QuestionNumber;
+            Stage = state.Stage;
+            CorrectAnswers = state.CorrectAnswers;
+            Eliminations = state.Eliminations;
+            QuestionLevel = state.QuestionLevel;
+            NewPlayerThisQuestion = state.NewPlayerThisQuestion;
+            Outcome = state.Outcome;
+            SelectedAnswer = state.SelectedAnswer;
+            RemovedChoice = state.RemovedChoice;
+            AnswerLockedByComputer = state.AnswerLockedByComputer;
+            ForcedToAnswer = state.ForcedToAnswer;
+            PassedBy = state.PassedBySeat != 0 ? _contestants[state.PassedBySeat - 1] : null;
+            LifelinesClosed = state.LifelinesClosed;
+            AudienceUsedThisQuestion = state.AudienceUsedThisQuestion;
+            DoubleDipUsedThisQuestion = state.DoubleDipUsedThisQuestion;
+            _audienceVotes = state.AudienceVotes == null ? null : (int[])state.AudienceVotes.Clone();
+            _audiencePercentages = _audienceVotes == null ? null : ToPercentages(_audienceVotes);
+            SecondChanceTaken = state.SecondChanceTaken;
+            _secondChanceValue = state.SecondChanceValue;
+            _resumeSeconds = state.ResumeSeconds;
+            Result = state.Stage == QuestionStage.GameOver
+                ? new GameResult(state.ResultReason, state.ResultPrize, _contestants[state.ResultPlayerSeat - 1])
+                : null;
+
+            // The clock always comes back stopped, whatever it was doing when the snapshot was taken.
+            Clock.Restore(TimeSpan.FromTicks(state.ClockTicks));
         }
 
         // ------------------------------------------------------------------ fixed facts
@@ -919,6 +1107,24 @@ namespace Otaku_Millionaire_Hot_Seat.Game
         {
             double seconds = Math.Max(0.0, remaining.TotalSeconds);
             int mark = ((int)Math.Floor(seconds / ClockMarkSeconds) + 1) * ClockMarkSeconds;
+            mark = Math.Min(mark, timeLimitSeconds);
+            return Math.Max(mark, ClockMarkSeconds);
+        }
+
+        /// <summary>
+        /// Where a clock that waits after a restore (<see cref="ClockHeld"/>) restarts: the 15 second mark
+        /// at or above the time it shows (17.5 becomes 30, 14.9 becomes 15), never more than the question's
+        /// full time and never less than 15 seconds. A clock that stands exactly on a mark restarts at
+        /// that mark: it was set there by the question or by a lifeline and has not yet run, so 15.0
+        /// restarts at 15 and not, as after a lifeline, at 30.
+        /// </summary>
+        /// <param name="shownTenths">What the clock shows, in tenths of a second.</param>
+        /// <param name="timeLimitSeconds">The question's full time.</param>
+        public static int ClockMarkAtOrAbove(int shownTenths, int timeLimitSeconds)
+        {
+            int markTenths = ClockMarkSeconds * 10;
+            int tenths = Math.Max(0, shownTenths);
+            int mark = ((tenths + markTenths - 1) / markTenths) * ClockMarkSeconds;
             mark = Math.Min(mark, timeLimitSeconds);
             return Math.Max(mark, ClockMarkSeconds);
         }
@@ -1032,6 +1238,24 @@ namespace Otaku_Millionaire_Hot_Seat.Game
             }
 
             Stage = QuestionStage.Revealed;
+        }
+
+        /// <summary>
+        /// The prize a game pays when it ends this way on the current question: the amount Question 15 was
+        /// played for when it is answered correctly, ¥1,000 when it is missed, and for the last player out
+        /// ¥1,000 once the safe haven was reached, otherwise nothing.
+        /// </summary>
+        private int PrizeFor(GameEndReason reason)
+        {
+            switch (reason)
+            {
+                case GameEndReason.FinalQuestionCorrect:
+                    return QuestionValue;
+                case GameEndReason.FinalQuestionMissed:
+                    return MoneyTree.SafeHavenPrize;
+                default:
+                    return SafeHavenReached ? MoneyTree.SafeHavenPrize : 0;
+            }
         }
 
         private void End(GameEndReason reason, int prize, Contestant player)
