@@ -1,97 +1,123 @@
-using System.Resources;
-namespace Otaku_Millionaire_Hot_Seat.Properties
-{
-    internal static class Resources
-    {
-        private static readonly ResourceManager Manager = new ResourceManager("Otaku_Millionaire_Hot_Seat.Resources", typeof(Resources).Assembly);
-        internal static System.IO.UnmanagedMemoryStream AskAFriend => (System.IO.UnmanagedMemoryStream)Manager.GetStream("AskAFriend");
-        internal static System.IO.UnmanagedMemoryStream AskLifelineResults => (System.IO.UnmanagedMemoryStream)Manager.GetStream("AskLifelineResults");
-        internal static System.IO.UnmanagedMemoryStream AskLifelineSurvay => (System.IO.UnmanagedMemoryStream)Manager.GetStream("AskLifelineSurvay");
-        internal static System.Drawing.Bitmap Ask_a_Friend_lifeline => (System.Drawing.Bitmap)Manager.GetObject("Ask_a_Friend_lifeline");
-        internal static System.Drawing.Bitmap Ask_lifeline => (System.Drawing.Bitmap)Manager.GetObject("Ask_lifeline");
-        internal static System.IO.UnmanagedMemoryStream Battle_Royle_Intro => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Battle Royle Intro");
-        internal static System.IO.UnmanagedMemoryStream contestentIntro => (System.IO.UnmanagedMemoryStream)Manager.GetStream("contestentIntro");
-        internal static System.IO.UnmanagedMemoryStream DoubleDipFinalAnswer => (System.IO.UnmanagedMemoryStream)Manager.GetStream("DoubleDipFinalAnswer");
-        internal static System.IO.UnmanagedMemoryStream DoubleDipLifelineFirstGuess => (System.IO.UnmanagedMemoryStream)Manager.GetStream("DoubleDipLifelineFirstGuess");
-        internal static System.IO.UnmanagedMemoryStream DoubleDipSecondChance => (System.IO.UnmanagedMemoryStream)Manager.GetStream("DoubleDipSecondChance");
-        internal static System.Drawing.Bitmap Double_Dip_Lifeline => (System.Drawing.Bitmap)Manager.GetObject("Double_Dip_Lifeline");
-        internal static System.IO.UnmanagedMemoryStream End_of_Game => (System.IO.UnmanagedMemoryStream)Manager.GetStream("End of Game");
-        internal static System.IO.UnmanagedMemoryStream FinalAndSecondChanceIntro => (System.IO.UnmanagedMemoryStream)Manager.GetStream("FinalAndSecondChanceIntro");
-        internal static System.IO.UnmanagedMemoryStream FirstAdBreakEnd => (System.IO.UnmanagedMemoryStream)Manager.GetStream("FirstAdBreakEnd");
-        internal static System.IO.UnmanagedMemoryStream FirstandThirdAdBreaksStart => (System.IO.UnmanagedMemoryStream)Manager.GetStream("FirstandThirdAdBreaksStart");
-        internal static System.IO.UnmanagedMemoryStream Level1Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Level1Correct");
-        internal static System.IO.UnmanagedMemoryStream Level1QuestionMusic => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Level1QuestionMusic");
-        internal static System.IO.UnmanagedMemoryStream Level1Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Level1Wrong");
-        internal static System.IO.UnmanagedMemoryStream LevelTransitionMusic => (System.IO.UnmanagedMemoryStream)Manager.GetStream("LevelTransitionMusic");
-        internal static System.IO.UnmanagedMemoryStream MillionYenWrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("MillionYenWrong");
-        internal static System.IO.UnmanagedMemoryStream MilllionYenWin => (System.IO.UnmanagedMemoryStream)Manager.GetStream("MilllionYenWin");
-        internal static System.IO.UnmanagedMemoryStream Next_Player_In => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Next Player In");
-        internal static System.IO.UnmanagedMemoryStream OneThousandYenWon => (System.IO.UnmanagedMemoryStream)Manager.GetStream("OneThousandYenWon");
-        internal static System.IO.UnmanagedMemoryStream OpeningTheme => (System.IO.UnmanagedMemoryStream)Manager.GetStream("OpeningTheme");
-        internal static System.Drawing.Bitmap Otaku_Millionaire_Hot_Seat => (System.Drawing.Bitmap)Manager.GetObject("Otaku_Millionaire_Hot_Seat");
-        internal static System.Drawing.Bitmap pass_lifeline => (System.Drawing.Bitmap)Manager.GetObject("pass_lifeline");
-        internal static System.IO.UnmanagedMemoryStream Question6 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question6");
-        internal static System.IO.UnmanagedMemoryStream Question6_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question6.15");
-        internal static System.IO.UnmanagedMemoryStream Question6Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question6Correct");
-        internal static System.IO.UnmanagedMemoryStream Question6Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question6Final");
-        internal static System.IO.UnmanagedMemoryStream Question6Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question6Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question7 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question7");
-        internal static System.IO.UnmanagedMemoryStream Question7_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question7.15");
-        internal static System.IO.UnmanagedMemoryStream Question7Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question7Correct");
-        internal static System.IO.UnmanagedMemoryStream Question7Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question7Final");
-        internal static System.IO.UnmanagedMemoryStream Question7Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question7Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question8 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question8");
-        internal static System.IO.UnmanagedMemoryStream Question8_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question8.15");
-        internal static System.IO.UnmanagedMemoryStream Question8Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question8Correct");
-        internal static System.IO.UnmanagedMemoryStream Question8Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question8Final");
-        internal static System.IO.UnmanagedMemoryStream Question8Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question8Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question9 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question9");
-        internal static System.IO.UnmanagedMemoryStream Question9_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question9.15");
-        internal static System.IO.UnmanagedMemoryStream Question9Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question9Correct");
-        internal static System.IO.UnmanagedMemoryStream Question9Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question9Final");
-        internal static System.IO.UnmanagedMemoryStream Question9Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question9Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question10 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question10");
-        internal static System.IO.UnmanagedMemoryStream Question10_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question10.15");
-        internal static System.IO.UnmanagedMemoryStream Question10Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question10Correct");
-        internal static System.IO.UnmanagedMemoryStream Question10Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question10Final");
-        internal static System.IO.UnmanagedMemoryStream Question10Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question10Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question11 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question11");
-        internal static System.IO.UnmanagedMemoryStream Question11_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question11.15");
-        internal static System.IO.UnmanagedMemoryStream Question11_30 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question11.30");
-        internal static System.IO.UnmanagedMemoryStream Question11Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question11Correct");
-        internal static System.IO.UnmanagedMemoryStream Question11Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question11Final");
-        internal static System.IO.UnmanagedMemoryStream Question11Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question11Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question12 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question12");
-        internal static System.IO.UnmanagedMemoryStream Question12_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question12.15");
-        internal static System.IO.UnmanagedMemoryStream Question12_30 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question12.30");
-        internal static System.IO.UnmanagedMemoryStream Question12Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question12Correct");
-        internal static System.IO.UnmanagedMemoryStream Question12Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question12Final");
-        internal static System.IO.UnmanagedMemoryStream Question12Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question12Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question13 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question13");
-        internal static System.IO.UnmanagedMemoryStream Question13_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question13.15");
-        internal static System.IO.UnmanagedMemoryStream Question13_30 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question13.30");
-        internal static System.IO.UnmanagedMemoryStream Question13Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question13Correct");
-        internal static System.IO.UnmanagedMemoryStream Question13Final => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question13Final");
-        internal static System.IO.UnmanagedMemoryStream Question13Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question13Wrong");
-        internal static System.IO.UnmanagedMemoryStream Question14Correct => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question14Correct");
-        internal static System.IO.UnmanagedMemoryStream Question15MillionYenFinalAnswer => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question15MillionYenFinalAnswer");
-        internal static System.IO.UnmanagedMemoryStream Question15MillionYenQuestion => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question15MillionYenQuestion");
-        internal static System.IO.UnmanagedMemoryStream Question15MillionYenQuestion_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question15MillionYenQuestion.15");
-        internal static System.IO.UnmanagedMemoryStream Question15MillionYenQuestion_30 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Question15MillionYenQuestion.30");
-        internal static System.IO.UnmanagedMemoryStream Questions14and15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Questions14and15");
-        internal static System.IO.UnmanagedMemoryStream Questions14and15_15 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Questions14and15.15");
-        internal static System.IO.UnmanagedMemoryStream Questions14and15_30 => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Questions14and15.30");
-        internal static System.IO.UnmanagedMemoryStream Questions14and15FinalAnswer => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Questions14and15FinalAnswer");
-        internal static System.IO.UnmanagedMemoryStream Questions14and15Wrong => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Questions14and15Wrong");
-        internal static System.IO.UnmanagedMemoryStream QuestionTransitionMusic => (System.IO.UnmanagedMemoryStream)Manager.GetStream("QuestionTransitionMusic");
-        internal static System.IO.UnmanagedMemoryStream Regular_Ending_Theme => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Regular Ending Theme");
-        internal static System.IO.UnmanagedMemoryStream RegularWin => (System.IO.UnmanagedMemoryStream)Manager.GetStream("RegularWin");
-        internal static System.IO.UnmanagedMemoryStream SecondAdBreakEnd => (System.IO.UnmanagedMemoryStream)Manager.GetStream("SecondAdBreakEnd");
-        internal static System.IO.UnmanagedMemoryStream SecondAdBreaksStart => (System.IO.UnmanagedMemoryStream)Manager.GetStream("SecondAdBreaksStart");
-        internal static System.IO.UnmanagedMemoryStream SecondChanceRules => (System.IO.UnmanagedMemoryStream)Manager.GetStream("SecondChanceRules");
-        internal static System.IO.UnmanagedMemoryStream StartGame => (System.IO.UnmanagedMemoryStream)Manager.GetStream("StartGame");
-        internal static System.IO.UnmanagedMemoryStream Three_Beeps => (System.IO.UnmanagedMemoryStream)Manager.GetStream("Three Beeps");
-        internal static System.Drawing.Bitmap Trust_the_Computer_lifeline => (System.Drawing.Bitmap)Manager.GetObject("Trust_the_Computer_lifeline");
-        internal static System.Drawing.Bitmap _5050_lifeline => (System.Drawing.Bitmap)Manager.GetObject("_5050_lifeline");
+﻿//------------------------------------------------------------------------------
+// <auto-generated>
+//     This code was generated by a tool.
+//     Runtime Version:4.0.30319.42000
+//
+//     Changes to this file may cause incorrect behavior and will be lost if
+//     the code is regenerated.
+// </auto-generated>
+//------------------------------------------------------------------------------
+
+namespace Otaku_Millionaire_Hot_Seat.Properties {
+    using System;
+
+
+    /// <summary>
+    ///   A strongly-typed resource class, for looking up localized strings, etc.
+    /// </summary>
+    // This class was auto-generated by the StronglyTypedResourceBuilder
+    // class via a tool like ResGen or Visual Studio.
+    // To add or remove a member, edit your .ResX file then rerun ResGen
+    // with the /str option, or rebuild your VS project.
+    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "17.0.0.0")]
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+    [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
+    internal class Resources {
+
+        private static global::System.Resources.ResourceManager resourceMan;
+
+        private static global::System.Globalization.CultureInfo resourceCulture;
+
+        [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
+        internal Resources() {
+        }
+
+        /// <summary>
+        ///   Returns the cached ResourceManager instance used by this class.
+        /// </summary>
+        [global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Advanced)]
+        internal static global::System.Resources.ResourceManager ResourceManager {
+            get {
+                if (object.ReferenceEquals(resourceMan, null)) {
+                    global::System.Resources.ResourceManager temp = new global::System.Resources.ResourceManager("Otaku_Millionaire_Hot_Seat.Properties.Resources", typeof(Resources).Assembly);
+                    resourceMan = temp;
+                }
+                return resourceMan;
+            }
+        }
+
+        /// <summary>
+        ///   Overrides the current thread's CurrentUICulture property for all
+        ///   resource lookups using this strongly typed resource class.
+        /// </summary>
+        [global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Advanced)]
+        internal static global::System.Globalization.CultureInfo Culture {
+            get {
+                return resourceCulture;
+            }
+            set {
+                resourceCulture = value;
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        internal static System.Drawing.Bitmap AskAFriendLifeline {
+            get {
+                object obj = ResourceManager.GetObject("AskAFriendLifeline", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        internal static System.Drawing.Bitmap AskTheAudienceLifeline {
+            get {
+                object obj = ResourceManager.GetObject("AskTheAudienceLifeline", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        internal static System.Drawing.Bitmap DoubleDipLifeline {
+            get {
+                object obj = ResourceManager.GetObject("DoubleDipLifeline", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        internal static System.Drawing.Bitmap Logo {
+            get {
+                object obj = ResourceManager.GetObject("Logo", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        internal static System.Drawing.Bitmap PassLifeline {
+            get {
+                object obj = ResourceManager.GetObject("PassLifeline", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        internal static System.Drawing.Bitmap TrustTheComputerLifeline {
+            get {
+                object obj = ResourceManager.GetObject("TrustTheComputerLifeline", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
     }
 }
