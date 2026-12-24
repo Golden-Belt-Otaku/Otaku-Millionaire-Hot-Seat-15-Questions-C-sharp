@@ -1,40 +1,367 @@
-<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
-    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
-    <Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{AFCEDCED-BC6F-4A46-8DE9-04F8413D48E7}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Otaku_Millionaire_Hot_Seat</RootNamespace>
     <AssemblyName>Otaku Millionaire Hot Seat</AssemblyName>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
     <LangVersion>7.3</LangVersion>
-    <PlatformTarget>AnyCPU</PlatformTarget>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
-    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
-    <ApplicationManifest>My Project\app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WarningLevel>4</WarningLevel>
+    <ErrorReport>prompt</ErrorReport>
+    <StartupObject>Otaku_Millionaire_Hot_Seat.Program</StartupObject>
+    <ApplicationManifest>Properties\app.manifest</ApplicationManifest>
+    <!-- The Visual Basic original shares this folder and builds into bin\Debug, bin\Release and obj,
+         so the C# program keeps its own output folders. -->
     <OutputPath>bin\CSharp\$(Configuration)\</OutputPath>
     <IntermediateOutputPath>obj\CSharp\$(Configuration)\</IntermediateOutputPath>
+    <!-- The show's music (about 900 MB of WAV files) is embedded in the program. Building with
+         /p:EmbedAudio=false leaves it out, which gives a small, silent program in seconds; sounds can
+         then be supplied in a "Sounds" folder next to the program. -->
+    <EmbedAudio Condition=" '$(EmbedAudio)' == '' ">true</EmbedAudio>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
     <DebugType>pdbonly</DebugType>
-    <Optimize Condition="'$(Configuration)' == 'Release'">true</Optimize>
+    <Optimize>true</Optimize>
+    <DefineConstants>TRACE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="*.cs" Exclude="*.Designer.cs"><SubType>Form</SubType></Compile>
-    <Compile Include="*.Designer.cs"><DependentUpon>$([System.String]::Copy('%(Filename)').Replace('.Designer', '')).cs</DependentUpon></Compile>
-    <Compile Include="Properties\*.cs" />
-    <EmbeddedResource Include="*.resx"><DependentUpon>%(Filename).cs</DependentUpon></EmbeddedResource>
-    <EmbeddedResource Include="My Project\Resources.resx"><LogicalName>Otaku_Millionaire_Hot_Seat.Resources.resources</LogicalName></EmbeddedResource>
+    <Compile Include="Program.cs" />
+    <Compile Include="Audio\AudioPlayer.cs" />
+    <Compile Include="Audio\SoundBank.cs" />
+    <Compile Include="Audio\SoundCheck.cs" />
+    <Compile Include="Audio\SoundNames.cs" />
+    <Compile Include="Game\Contestant.cs" />
+    <Compile Include="Game\GameClock.cs" />
+    <Compile Include="Game\GameEngine.cs" />
+    <Compile Include="Game\MoneyTree.cs" />
+    <Compile Include="Game\Question.cs" />
+    <Compile Include="Game\QuestionFile.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Properties\Resources.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>Resources.resx</DependentUpon>
+    </Compile>
+    <Compile Include="Show\Cues.cs" />
+    <Compile Include="Show\HostView.cs" />
+    <Compile Include="Show\PlayerView.cs" />
+    <Compile Include="Show\ShowController.cs" />
+    <Compile Include="UI\AboutForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\AudienceVotesDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\DesignSurface.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="UI\GlyphRuns.cs" />
+    <Compile Include="UI\HostForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\HostPage.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\LevelPage.cs" />
+    <Compile Include="UI\OpeningPage.cs" />
+    <Compile Include="UI\Palette.cs" />
+    <Compile Include="UI\PlayerCanvas.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="UI\PlayerScreenForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\QuestionPage.cs" />
+    <Compile Include="UI\TextFit.cs" />
+    <Compile Include="UI\WelcomePage.cs" />
+    <Compile Include="UI\WinningsPage.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Properties\Resources.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(EmbedAudio)' == 'true' ">
+    <EmbeddedResource Include="Resources\AskAFriend.wav">
+      <LogicalName>Sounds/AskAFriend.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\AskLifelineResults.wav">
+      <LogicalName>Sounds/AskLifelineResults.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\AskLifelineSurvay.wav">
+      <LogicalName>Sounds/AskLifelineSurvay.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Battle Royle Intro.wav">
+      <LogicalName>Sounds/Battle Royle Intro.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\DoubleDipFinalAnswer.wav">
+      <LogicalName>Sounds/DoubleDipFinalAnswer.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\DoubleDipLifelineFirstGuess.wav">
+      <LogicalName>Sounds/DoubleDipLifelineFirstGuess.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\DoubleDipSecondChance.wav">
+      <LogicalName>Sounds/DoubleDipSecondChance.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\End of Game.wav">
+      <LogicalName>Sounds/End of Game.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\FinalAndSecondChanceIntro.wav">
+      <LogicalName>Sounds/FinalAndSecondChanceIntro.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\FirstAdBreakEnd.wav">
+      <LogicalName>Sounds/FirstAdBreakEnd.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\FirstandThirdAdBreaksStart.wav">
+      <LogicalName>Sounds/FirstandThirdAdBreaksStart.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Level1Correct.wav">
+      <LogicalName>Sounds/Level1Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Level1QuestionMusic.wav">
+      <LogicalName>Sounds/Level1QuestionMusic.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Level1Wrong.wav">
+      <LogicalName>Sounds/Level1Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\LevelTransitionMusic.wav">
+      <LogicalName>Sounds/LevelTransitionMusic.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\MillionYenWrong.wav">
+      <LogicalName>Sounds/MillionYenWrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\MilllionYenWin.wav">
+      <LogicalName>Sounds/MilllionYenWin.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Next Player In.wav">
+      <LogicalName>Sounds/Next Player In.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\OneThousandYenWon.wav">
+      <LogicalName>Sounds/OneThousandYenWon.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\OpeningTheme.wav">
+      <LogicalName>Sounds/OpeningTheme.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question10.15.wav">
+      <LogicalName>Sounds/Question10.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question10.wav">
+      <LogicalName>Sounds/Question10.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question10Correct.wav">
+      <LogicalName>Sounds/Question10Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question10Final.wav">
+      <LogicalName>Sounds/Question10Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question10Wrong.wav">
+      <LogicalName>Sounds/Question10Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question11.15.wav">
+      <LogicalName>Sounds/Question11.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question11.30.wav">
+      <LogicalName>Sounds/Question11.30.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question11.wav">
+      <LogicalName>Sounds/Question11.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question11Correct.wav">
+      <LogicalName>Sounds/Question11Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question11Final.wav">
+      <LogicalName>Sounds/Question11Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question11Wrong.wav">
+      <LogicalName>Sounds/Question11Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question12.15.wav">
+      <LogicalName>Sounds/Question12.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question12.30.wav">
+      <LogicalName>Sounds/Question12.30.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question12.wav">
+      <LogicalName>Sounds/Question12.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question12Correct.wav">
+      <LogicalName>Sounds/Question12Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question12Final.wav">
+      <LogicalName>Sounds/Question12Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question12Wrong.wav">
+      <LogicalName>Sounds/Question12Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question13.15.wav">
+      <LogicalName>Sounds/Question13.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question13.30.wav">
+      <LogicalName>Sounds/Question13.30.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question13.wav">
+      <LogicalName>Sounds/Question13.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question13Correct.wav">
+      <LogicalName>Sounds/Question13Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question13Final.wav">
+      <LogicalName>Sounds/Question13Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question13Wrong.wav">
+      <LogicalName>Sounds/Question13Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question14Correct.wav">
+      <LogicalName>Sounds/Question14Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question15MillionYenFinalAnswer.wav">
+      <LogicalName>Sounds/Question15MillionYenFinalAnswer.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question15MillionYenQuestion.15.wav">
+      <LogicalName>Sounds/Question15MillionYenQuestion.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question15MillionYenQuestion.30.wav">
+      <LogicalName>Sounds/Question15MillionYenQuestion.30.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question15MillionYenQuestion.wav">
+      <LogicalName>Sounds/Question15MillionYenQuestion.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question6.15.wav">
+      <LogicalName>Sounds/Question6.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question6.wav">
+      <LogicalName>Sounds/Question6.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question6Correct.wav">
+      <LogicalName>Sounds/Question6Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question6Final.wav">
+      <LogicalName>Sounds/Question6Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question6Wrong.wav">
+      <LogicalName>Sounds/Question6Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question7.15.wav">
+      <LogicalName>Sounds/Question7.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question7.wav">
+      <LogicalName>Sounds/Question7.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question7Correct.wav">
+      <LogicalName>Sounds/Question7Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question7Final.wav">
+      <LogicalName>Sounds/Question7Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question7Wrong.wav">
+      <LogicalName>Sounds/Question7Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question8.15.wav">
+      <LogicalName>Sounds/Question8.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question8.wav">
+      <LogicalName>Sounds/Question8.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question8Correct.wav">
+      <LogicalName>Sounds/Question8Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question8Final.wav">
+      <LogicalName>Sounds/Question8Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question8Wrong.wav">
+      <LogicalName>Sounds/Question8Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question9.15.wav">
+      <LogicalName>Sounds/Question9.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question9.wav">
+      <LogicalName>Sounds/Question9.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question9Correct.wav">
+      <LogicalName>Sounds/Question9Correct.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question9Final.wav">
+      <LogicalName>Sounds/Question9Final.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Question9Wrong.wav">
+      <LogicalName>Sounds/Question9Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\QuestionTransitionMusic.wav">
+      <LogicalName>Sounds/QuestionTransitionMusic.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Questions14and15.15.wav">
+      <LogicalName>Sounds/Questions14and15.15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Questions14and15.30.wav">
+      <LogicalName>Sounds/Questions14and15.30.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Questions14and15.wav">
+      <LogicalName>Sounds/Questions14and15.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Questions14and15FinalAnswer.wav">
+      <LogicalName>Sounds/Questions14and15FinalAnswer.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Questions14and15Wrong.wav">
+      <LogicalName>Sounds/Questions14and15Wrong.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Regular Ending Theme.wav">
+      <LogicalName>Sounds/Regular Ending Theme.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\RegularWin.wav">
+      <LogicalName>Sounds/RegularWin.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\SecondAdBreakEnd.wav">
+      <LogicalName>Sounds/SecondAdBreakEnd.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\SecondAdBreaksStart.wav">
+      <LogicalName>Sounds/SecondAdBreaksStart.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\SecondChanceRules.wav">
+      <LogicalName>Sounds/SecondChanceRules.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\StartGame.wav">
+      <LogicalName>Sounds/StartGame.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Three Beeps.wav">
+      <LogicalName>Sounds/Three Beeps.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\contestentIntro.wav">
+      <LogicalName>Sounds/contestentIntro.wav</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
     <None Include="App.config" />
-    <None Include="My Project\app.manifest" />
+    <None Include="Properties\app.manifest" />
+    <None Include="Resources\Ask a Friend lifeline.png" />
+    <None Include="Resources\Ask lifeline.png" />
+    <None Include="Resources\Double Dip Lifeline.png" />
+    <None Include="Resources\Otaku Millionaire Hot Seat.png" />
+    <None Include="Resources\Trust the Computer lifeline.png" />
+    <None Include="Resources\pass lifeline.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

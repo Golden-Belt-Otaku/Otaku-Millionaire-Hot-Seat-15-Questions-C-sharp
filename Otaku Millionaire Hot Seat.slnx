@@ -7,5 +7,5 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="Otaku Millionaire Hot Seat/Otaku Millionaire Hot Seat.csproj" Id="afcedced-bc6f-4a46-8de9-04f8413d48e7" />
-  <Project Path="Verification/Verification.csproj" Id="82601f9f-ef64-4f24-b59b-13183b304917" />
+  <Project Path="Otaku Millionaire Hot Seat.Tests/Otaku Millionaire Hot Seat.Tests.csproj" Id="6c1b6e0a-5e0b-4c3b-9b7a-2f3d5a8c4e11" />
 </Solution>
