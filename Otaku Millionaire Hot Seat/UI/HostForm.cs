@@ -3005,7 +3005,17 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         /// <summary>A plain window with the steps of a show and the layout of a question file.</summary>
         private sealed class HelpDialog : Form
         {
-            private const string Steps =
+            /// <summary>Where replacement sounds go, as the help text says it. A copy that was installed
+            /// as an MSIX package has no folder "next to the program" that can be written to.</summary>
+            private static string SoundsFolderInWords()
+            {
+                string folder = SoundBank.InstalledAsPackage ? SoundBank.DefaultOverrideFolder() : null;
+                return folder == null
+                    ? "a folder called Sounds next to the program"
+                    : "the folder " + folder + " (make the folder if it is not there)";
+            }
+
+            private static readonly string Steps =
                 "BEFORE THE SHOW\r\n"
                 + "\r\n"
                 + "1. Write fifteen question files, one for each question. \"Question files\" below says what goes in them.\r\n"
@@ -3092,7 +3102,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 + "\r\n"
                 + "SOUNDS\r\n"
                 + "\r\n"
-                + "To replace a sound, put a WAV file with the same name into a folder called Sounds next to the program. It must be a plain (uncompressed, PCM) WAV file; any other file is passed over and the built-in sound plays. The Welcome page names such files in the last line of the bar.\r\n"
+                + "To replace a sound, put a WAV file with the same name into " + SoundsFolderInWords() + ". It must be a plain (uncompressed, PCM) WAV file; any other file is passed over and the built-in sound plays. The Welcome page names such files in the last line of the bar.\r\n"
                 + "\r\n"
                 + "MENUS\r\n"
                 + "\r\n"

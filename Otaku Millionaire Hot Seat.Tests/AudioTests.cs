@@ -300,5 +300,20 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
                 Directory.Delete(folder, true);
             }
         }
+
+        [Test]
+        public static void AnInstalledPackageTakesReplacementSoundsFromItsDataFolder()
+        {
+            Check.Equal(
+                @"C:\Show\Sounds",
+                SoundBank.OverrideFolderFor(false, @"C:\Show", @"C:\Data"),
+                "a copy in a folder of its own looks next to the program");
+            Check.Equal(
+                @"C:\Data\Sounds",
+                SoundBank.OverrideFolderFor(true, @"C:\Show", @"C:\Data"),
+                "an installed package looks among the program's own files");
+            Check.True(SoundBank.OverrideFolderFor(true, @"C:\Show", null) == null, "no data folder, no Sounds folder");
+            Check.True(SoundBank.OverrideFolderFor(false, string.Empty, @"C:\Data") == null, "no program folder, no Sounds folder");
+        }
     }
 }
