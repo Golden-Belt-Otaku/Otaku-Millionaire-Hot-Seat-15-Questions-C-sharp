@@ -1,5 +1,7 @@
-# Builds the program and its installer on every pull request and on every push to main,
-# and publishes the installer as a GitHub release when a version tag (v33.1.0) is pushed.
+# Builds the program, its installer and its MSIX package on every pull request and on every push
+# to main, and publishes the installer as a GitHub release when a version tag (v33.1.0) is pushed.
+# The MSIX package is installed and tried out on the build machine; it is kept as a build artifact
+# and is not part of a release until it can be signed.
 #
 # To make a release: set the new version in Properties\AssemblyInfo.cs and in
 # "OMHS Setup File.iss", merge that to main, then push a tag with the same number:
@@ -89,6 +91,79 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           # The installer is already compressed.
+          compression-level: 0
+
+      # The MSIX package. It is installed and run here, signed with a certificate that is made for
+      # this one run and trusted only on this build machine, to prove that the package works.
+      - name: Build the MSIX package for the test
+        # Windows PowerShell: the package and certificate commands belong to it.
+        shell: powershell
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OMHS build test' `
+            -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $file = Join-Path $env:RUNNER_TEMP 'omhs-test.cer'
+          Export-Certificate -Cert $cert -FilePath $file | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          & .\Package\Build-Msix.ps1 -Output (Join-Path $env:RUNNER_TEMP 'omhs-test.msix') `
+            -Publisher 'CN=OMHS build test' -CertificateThumbprint $cert.Thumbprint
+
+      - name: Install the MSIX package and check the installed program
+        # Windows PowerShell: the package and certificate commands belong to it.
+        shell: powershell
+        run: |
+          Add-AppxPackage -Path (Join-Path $env:RUNNER_TEMP 'omhs-test.msix')
+          $package = Get-AppxPackage -Name 'GoldenBeltOtaku.OtakuMillionaireHotSeat'
+          if (-not $package) { throw 'The package is not installed.' }
+          "Installed: $($package.PackageFullName)"
+          $omhs = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\omhs.exe'
+          if (-not (Test-Path $omhs)) { throw "The command-line name of the package was not found at $omhs." }
+
+          function Test-Sounds([string]$report) {
+            $run = Start-Process $omhs -ArgumentList '--soundcheck', "`"$report`"" -Wait -PassThru
+            if (Test-Path $report) { Get-Content $report | Select-String 'OpeningTheme |Built-in sounds|present|MISSING|NOT used' }
+            if ($run.ExitCode -ne 0) { throw "The sound check of the installed program ended with exit code $($run.ExitCode)." }
+          }
+
+          # The built-in sounds.
+          Test-Sounds (Join-Path $env:RUNNER_TEMP 'omhs-packaged-1.txt')
+
+          # A replacement sound: half a second of silence, as a plain PCM WAV file, in the Sounds
+          # folder of an installed package.
+          $sounds = Join-Path $env:LOCALAPPDATA 'Otaku Millionaire Hot Seat\Sounds'
+          New-Item -ItemType Directory -Force $sounds | Out-Null
+          $stream = New-Object System.IO.MemoryStream
+          $writer = New-Object System.IO.BinaryWriter $stream
+          $ascii = [System.Text.Encoding]::ASCII
+          $samples = 4000
+          $writer.Write($ascii.GetBytes('RIFF')); $writer.Write([int](36 + $samples)); $writer.Write($ascii.GetBytes('WAVEfmt '))
+          $writer.Write([int]16); $writer.Write([int16]1); $writer.Write([int16]1); $writer.Write([int]8000)
+          $writer.Write([int]8000); $writer.Write([int16]1); $writer.Write([int16]8)
+          $writer.Write($ascii.GetBytes('data')); $writer.Write([int]$samples); $writer.Write((New-Object byte[] $samples))
+          $writer.Flush()
+          [System.IO.File]::WriteAllBytes((Join-Path $sounds 'OpeningTheme.wav'), $stream.ToArray())
+          $report = Join-Path $env:RUNNER_TEMP 'omhs-packaged-2.txt'
+          Test-Sounds $report
+          if (-not (Select-String -Path $report -Pattern '^OpeningTheme\s.*Sounds folder' -Quiet)) {
+            throw 'The installed program did not take the replacement sound from its Sounds folder.'
+          }
+
+          Remove-AppxPackage -Package $package.PackageFullName
+
+      # The package that is kept is not signed, and Windows does not install it as it is: it is the
+      # file to be signed. It is not part of a release until signing is in place.
+      - name: Build the MSIX package
+        run: |
+          & .\Package\Build-Msix.ps1
+
+      - name: Upload the MSIX package
+        uses: actions/upload-artifact@v7
+        with:
+          name: msix-unsigned
+          path: Release/Otaku Millionaire Hot Seat.msix
+          if-no-files-found: error
+          retention-days: 7
+          # The package is already compressed.
           compression-level: 0
 
   release:

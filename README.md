@@ -78,6 +78,53 @@ The release is refused when the tag and the two version numbers differ.
 Any `Otaku Millionaire Hot Seat Setup.exe` that was built before the script was changed to do this
 contains the old program, not this one. Do not hand such a file out: build a new one.
 
+### Building the MSIX package
+
+The program can also be packed as an MSIX package, the kind of installer Windows itself installs
+and removes. The package is not on the releases page yet: Windows installs a package only when it
+is signed with a certificate the computer trusts, and signing is still being set up (see the
+[code signing policy](#code-signing-policy)).
+
+1. Build the **Release** program first, with the command above.
+2. Run the pack script. It needs the Windows SDK, which Visual Studio installs:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File Package\Build-Msix.ps1
+   ```
+
+3. The package is written to the `Release` folder, as `Otaku Millionaire Hot Seat.msix` (about
+   820 MB). Its version is the one in `Properties\AssemblyInfo.cs`.
+
+That package is not signed. To sign it, give the script the certificate (by its thumbprint, from
+your own certificate store) and the publisher, which must be the subject of that certificate
+letter for letter:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Package\Build-Msix.ps1 -Publisher "CN=Golden Belt Otaku" -CertificateThumbprint "<thumbprint>"
+```
+
+`Package\AppxManifest.xml` describes the package; the publisher in it is a placeholder until the
+signing certificate is known. `Package\Images` holds its pictures, made from the logo by
+`Package\Make-Images.ps1`. On GitHub the same script builds the package for every pull request and
+every push to `main`; there it is installed, the installed program checks its sounds, and the
+unsigned package is kept with the build for seven days.
+
+A copy that was installed from the package is the same program, with these differences:
+
+- **Its own files.** Windows keeps what the program writes to
+  `%LOCALAPPDATA%\Otaku Millionaire Hot Seat` (the show in progress, `Results.txt`,
+  `Problems.log`) in the package's private folder instead:
+  `%LOCALAPPDATA%\Packages\GoldenBeltOtaku.OtakuMillionaireHotSeat_...\LocalCache\Local\Otaku Millionaire Hot Seat`.
+  **Uninstalling the package deletes that folder, `Results.txt` included**: copy the results
+  elsewhere first if you want to keep them.
+- **Replacement sounds** go into `%LOCALAPPDATA%\Otaku Millionaire Hot Seat\Sounds`, because
+  nothing can be put next to an installed package (see [Sounds](#sounds)).
+- **Question files on the command line.** There is no program file to drop the files onto. Drag
+  them onto the window, or name them after `omhs`, the package's command-line name:
+  `omhs "C:\Quiz\Questions"`.
+- It can be installed beside a copy from the setup program. Only one of the two runs at a time,
+  and each keeps its own files.
+
 ## Running a show
 
 **Keep the host's window out of sight of the players and the audience.** As soon as an answer is
@@ -391,7 +438,9 @@ this (the original program was the tie-breaker wherever it settles the point):
 ## Sounds
 
 The 82 sounds of the original program are built in. To replace one without rebuilding, put a WAV file
-with the same name into a folder called `Sounds` next to the program. The file must be a plain
+with the same name into a folder called `Sounds` next to the program (for a copy installed from the MSIX package: into
+`%LOCALAPPDATA%\Otaku Millionaire Hot Seat\Sounds`; **Help > How To Run The Show** names the
+folder). The file must be a plain
 (uncompressed, PCM) WAV file. Any other file there - a compressed WAV file such as ADPCM, an MP3 that
 was given the name `.wav`, an empty or cut-off file, a file that cannot be opened - is passed over
 and the built-in sound plays. **Sound > Mute** silences the program; **Stop Sound** stops what is
@@ -487,4 +536,5 @@ specifically requested by the user or the person installing or operating it.
 | `Otaku Millionaire Hot Seat.Tests` | The tests |
 | `Sample Questions` | Fifteen example question files |
 | `OMHS Setup File.iss` | The Inno Setup script for the installer |
+| `Package` | The MSIX package: its description, its pictures and the script that packs it |
 | `.github\workflows\release.yml` | The build on GitHub that makes the releases |
