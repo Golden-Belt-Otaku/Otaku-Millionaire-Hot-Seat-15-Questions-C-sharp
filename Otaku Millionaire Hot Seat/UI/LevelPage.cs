@@ -153,7 +153,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         private static readonly LevelLayout[] Layouts =
         {
-            // Level1MoneyTree.Designer.vb. Pass and Ask the Audience share one place.
+            // The original Level 1 money tree window. Pass and Ask the Audience share one place.
             new LevelLayout(
                 buttons: new[] { new Point(49, 72), new Point(295, 72), new Point(539, 72) },
                 passIcon: new Point(825, 72),
@@ -168,7 +168,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 rulesBottom: DesignSurface.DesignHeight,
                 treeShift: new Size(0, 0)),
 
-            // Level2MoneyTree.Designer.vb. It has no Ask the Audience picture (that lifeline starts on
+            // The original Level 2 money tree window. It has no Ask the Audience picture (that lifeline starts on
             // Level 3); should the view ever ask for it, it takes the place of Pass as on Level 1.
             new LevelLayout(
                 buttons: new[] { new Point(40, 68), new Point(286, 68), new Point(530, 68) },
@@ -184,7 +184,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 rulesBottom: DesignSurface.DesignHeight,
                 treeShift: new Size(-27, -4)),
 
-            // Level3MoneyTree.Designer.vb. It has no Pass picture (the Pass ends with Level 2); should the
+            // The original Level 3 money tree window. It has no Pass picture (the Pass ends with Level 2); should the
             // view ever ask for it, it takes the place of Ask the Audience.
             new LevelLayout(
                 buttons: new[] { new Point(22, 64), new Point(268, 64), new Point(512, 64) },
@@ -200,7 +200,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
                 rulesBottom: DesignSurface.DesignHeight,
                 treeShift: new Size(-67, -7)),
 
-            // Level4MoneyTree.Designer.vb. The rules are smaller here and the Second Chance button sits
+            // The original Level 4 money tree window. The rules are smaller here and the Second Chance button sits
             // below them. It has no Pass and no Trust the Computer picture (neither can be used on
             // Question 15); should the view ever ask for them, Pass takes the place of Ask the Audience
             // and Trust the Computer the next free place after Double Dip.

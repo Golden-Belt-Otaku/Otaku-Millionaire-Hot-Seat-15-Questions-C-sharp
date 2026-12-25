@@ -112,7 +112,7 @@ namespace Otaku_Millionaire_Hot_Seat.Game
     /// line 1 is the topic, lines 2 to 4 are the question text (leave unused lines blank),
     /// lines 5 to 8 are answer choices A to D, and line 9 is the correct answer, written either as the exact
     /// text of the correct choice or as its letter (A, B, C or D). Anything after line 9 is ignored, so files
-    /// written for the original Visual Basic version (which carried four character counts on lines 10 to 13)
+    /// written for the original program (which carried four character counts on lines 10 to 13)
     /// load unchanged; in such a file line 9 is always read as the text of a choice, as the original did.
     /// </para>
     /// </summary>

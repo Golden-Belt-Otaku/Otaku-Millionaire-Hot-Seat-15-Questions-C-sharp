@@ -17,8 +17,8 @@
     </application>
   </compatibility>
 
-  <!-- Display scaling: App.config asks Windows Forms for per-monitor scaling, as in the Visual Basic
-       original. The same is declared here so that the picture stays sharp on scaled displays even when
+  <!-- Display scaling: App.config asks Windows Forms for per-monitor scaling, as in the original
+       program. The same is declared here so that the picture stays sharp on scaled displays even when
        the program file is copied or installed without its .exe.config file. -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>

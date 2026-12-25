@@ -2,7 +2,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-// General information about the program. These values match the Visual Basic original.
+// General information about the program. These values match the original program.
 [assembly: AssemblyTitle("Otaku Millionaire Hot Seat")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyCompany("Golden Belt Otaku")]

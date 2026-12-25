@@ -26,7 +26,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
     {
         // ------------------------------------------------------------------ the original layout
         //
-        // Positions, sizes and fonts are those of PlayerScreen.Designer.vb, whose client area is 1264 x 681.
+        // Positions, sizes and fonts are those of the original Player Screen window, whose client area is 1264 x 681.
         // Every text there is an AutoSize label. Such a label begins a few pixels to the left of its text and
         // ends a few pixels after it, and a BackColor fills exactly that box: 8 and 12 pixels around a 30
         // point text in a label 46 pixels high, 6 and 9 around a 21.75 point text in a label 33 pixels high.
