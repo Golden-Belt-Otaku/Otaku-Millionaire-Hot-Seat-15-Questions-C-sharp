@@ -8,6 +8,18 @@ and its sounds).
 The host runs the show in one window. The players and the audience watch a second window, the
 **Player Screen**, which normally goes on a projector or TV.
 
+## Download and install
+
+The installer of each release is on the
+[releases page](https://github.com/Golden-Belt-Otaku/Otaku-Millionaire-Hot-Seat-15-Questions-C-sharp/releases/latest):
+download `Otaku.Millionaire.Hot.Seat.Setup.exe` and run it. It installs for the current user only and
+asks for no administrator rights. Each release is built from this repository by GitHub Actions; see
+the [code signing policy](#code-signing-policy).
+
+To remove the program, choose **Uninstall Otaku Millionaire Hot Seat** in its Start menu folder, or
+uninstall it under **Settings > Apps > Installed apps**. The files the program wrote itself stay in
+`%LOCALAPPDATA%\Otaku Millionaire Hot Seat`; delete that folder to remove them too.
+
 ## What you need
 
 - Windows 10 or 11 with .NET Framework 4.8.1 (part of Windows 11 from version 22H2).
@@ -46,6 +58,22 @@ msbuild "Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj" /p:Config
    from `Otaku Millionaire Hot Seat\bin\CSharp\Release`.
 3. The installer is written to the `Release` folder next to the script, as
    `Otaku Millionaire Hot Seat Setup.exe`. (Git ignores that folder.)
+
+The installers on the releases page are not built by hand: `.github\workflows\release.yml` builds
+the program, runs the tests, checks the sounds and compiles this script on GitHub for every pull
+request and every push to `main`. When a version tag is pushed it publishes the installer as a
+release. To make a release, set the new version in `Properties\AssemblyInfo.cs` and in
+`OMHS Setup File.iss`, merge that into `main`, and push a tag with the same number:
+
+```powershell
+git tag v33.1.0
+```
+
+```powershell
+git push origin v33.1.0
+```
+
+The release is refused when the tag and the two version numbers differ.
 
 Any `Otaku Millionaire Hot Seat Setup.exe` that was built before the script was changed to do this
 contains the old program, not this one. Do not hand such a file out: build a new one.
@@ -430,6 +458,23 @@ msbuild "Otaku Millionaire Hot Seat.Tests\Otaku Millionaire Hot Seat.Tests.cspro
 & ".\Otaku Millionaire Hot Seat.Tests\bin\Debug\Otaku Millionaire Hot Seat.Tests.exe"
 ```
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).
+
+Signing is being set up: the releases published so far are not signed yet. Once it is in place,
+only installers that GitHub Actions built from this repository are signed, and each signing request
+is approved by hand.
+
+Team roles:
+
+- Committers and reviewers: [Jacob Flax](https://github.com/flaxj)
+- Approvers: [Jacob Flax](https://github.com/flaxj)
+
+Privacy: this program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it.
+
 ## What is where
 
 | Folder or file | Content |
@@ -441,3 +486,5 @@ msbuild "Otaku Millionaire Hot Seat.Tests\Otaku Millionaire Hot Seat.Tests.cspro
 | `Otaku Millionaire Hot Seat\Resources` | Pictures and sounds (those of the original program) |
 | `Otaku Millionaire Hot Seat.Tests` | The tests |
 | `Sample Questions` | Fifteen example question files |
+| `OMHS Setup File.iss` | The Inno Setup script for the installer |
+| `.github\workflows\release.yml` | The build on GitHub that makes the releases |
