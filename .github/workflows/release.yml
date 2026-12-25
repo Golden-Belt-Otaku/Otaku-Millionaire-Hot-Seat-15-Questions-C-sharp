@@ -1,0 +1,116 @@
+# Builds the program and its installer on every pull request and on every push to main,
+# and publishes the installer as a GitHub release when a version tag (v33.1.0) is pushed.
+#
+# To make a release: set the new version in Properties\AssemblyInfo.cs and in
+# "OMHS Setup File.iss", merge that to main, then push a tag with the same number:
+#   git tag v33.1.0
+#   git push origin v33.1.0
+
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build, test and pack
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: microsoft/setup-msbuild@v3
+
+      - name: Check that the tag matches the version in the source
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $tag = '${{ github.ref_name }}'.Substring(1)
+          $iss = Get-Content -Raw 'OMHS Setup File.iss'
+          $info = Get-Content -Raw 'Otaku Millionaire Hot Seat\Properties\AssemblyInfo.cs'
+          if ($iss -notmatch '#define MyAppVersion "([^"]+)"') { throw 'No MyAppVersion in the setup script.' }
+          $setupVersion = $Matches[1]
+          if ($info -notmatch 'AssemblyFileVersion\("([^"]+)"\)') { throw 'No AssemblyFileVersion in AssemblyInfo.cs.' }
+          $fileVersion = $Matches[1]
+          if ($setupVersion -ne $tag) { throw "The tag says $tag but the setup script says $setupVersion." }
+          if ($fileVersion -ne "$tag.0") { throw "The tag says $tag but AssemblyInfo.cs says $fileVersion." }
+
+      - name: Build the tests
+        run: |
+          msbuild "Otaku Millionaire Hot Seat.Tests\Otaku Millionaire Hot Seat.Tests.csproj" /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run the tests
+        run: |
+          & ".\Otaku Millionaire Hot Seat.Tests\bin\Debug\Otaku Millionaire Hot Seat.Tests.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build the program
+        run: |
+          msbuild "Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj" /p:Configuration=Release /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the built-in sounds
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'omhs-sounds.txt'
+          & ".\Otaku Millionaire Hot Seat\bin\CSharp\Release\Otaku Millionaire Hot Seat.exe" --soundcheck $report | Out-Null
+          $code = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report }
+          if ($code -ne 0) { throw "The sound check ended with exit code $code." }
+
+      - name: Find or install Inno Setup
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup was not found at $iscc." }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build the installer
+        run: |
+          & $env:ISCC 'OMHS Setup File.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: Release/Otaku Millionaire Hot Seat Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+          # The installer is already compressed.
+          compression-level: 0
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: installer
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create '${{ github.ref_name }}' 'installer/Otaku Millionaire Hot Seat Setup.exe' `
+            --repo '${{ github.repository }}' `
+            --title 'Otaku Millionaire Hot Seat ${{ github.ref_name }}' `
+            --generate-notes `
+            --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
