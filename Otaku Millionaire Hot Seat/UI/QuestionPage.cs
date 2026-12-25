@@ -37,7 +37,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private const int PlayersLeft = 5;
         private const int FigureCount = 6;
 
-        // Font sizes in points, as in the original Designer files (30 point for everything on a question
+        // Font sizes in points, as in the original game's windows (30 point for everything on a question
         // window, the default 8.25 point for its button). The sizes below 30 are the limits for long texts.
         private const float BigPoints = 30f;
         private const float SmallestLinePoints = 12f;
@@ -48,7 +48,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
         private const float PollPoints = 12f;
         private const float ButtonPoints = 8.25f;
 
-        // Places on the 1264 x 681 surface, from Q01.Designer.vb.
+        // Places on the 1264 x 681 surface, from the original window of Question 1.
         private const int RowHeight = 46;
 
         // A caption stands above the figure it names or below it, in the 21 pixels the original leaves
@@ -117,7 +117,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
 
         /// <summary>
         /// Where the lifeline pictures are in Q01, Q06, Q11 and Q15 (not moved by <see cref="Shifts"/>: these
-        /// are the Designer's own numbers). Pass and Ask the Audience share a place; null where a window has
+        /// are the original window's own numbers). Pass and Ask the Audience share a place; null where a window has
         /// no picture for a lifeline.
         /// </summary>
         private static readonly Point?[][] IconPlaces =
@@ -1615,7 +1615,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
             public const int DesignWidth = 150;
 
             // Where the point and the tenths begin, in design pixels from the left edge of the seconds
-            // (510, 560 and 580 in Q01.Designer.vb).
+            // (510, 560 and 580 in the original window of Question 1).
             private const int PointLeft = 50;
             private const int TenthsLeft = 70;
 

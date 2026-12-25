@@ -20,8 +20,8 @@
     <ErrorReport>prompt</ErrorReport>
     <StartupObject>Otaku_Millionaire_Hot_Seat.Program</StartupObject>
     <ApplicationManifest>Properties\app.manifest</ApplicationManifest>
-    <!-- The Visual Basic original shares this folder and builds into bin\Debug, bin\Release and obj,
-         so the C# program keeps its own output folders. -->
+    <!-- The program is built into bin\CSharp and obj\CSharp. The setup script (OMHS Setup File.iss) and
+         the README take it from there. -->
     <OutputPath>bin\CSharp\$(Configuration)\</OutputPath>
     <IntermediateOutputPath>obj\CSharp\$(Configuration)\</IntermediateOutputPath>
     <!-- The show's music (about 900 MB of WAV files) is embedded in the program. Building with

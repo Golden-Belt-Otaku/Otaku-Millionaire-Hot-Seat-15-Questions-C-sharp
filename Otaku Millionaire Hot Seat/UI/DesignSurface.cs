@@ -12,7 +12,7 @@ namespace Otaku_Millionaire_Hot_Seat.UI
     /// </summary>
     /// <remarks>
     /// Add a control with <see cref="Place{T}"/>, giving its position on the 1264 x 681 surface and its font
-    /// size in points as in the original Designer files. Never set Location, Size or Font of such a control
+    /// size in points as in the original game's windows. Never set Location, Size or Font of such a control
     /// directly: the next resize would put the surface's values back. Use <see cref="Place{T}"/> again,
     /// <see cref="MoveTo"/> or <see cref="SetFont"/> instead.
     /// </remarks>

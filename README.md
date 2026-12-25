@@ -2,8 +2,8 @@
 
 The control program for the Otaku Millionaire Hot Seat quiz show: six contestants, fifteen questions,
 a clock on every question. Written in **C#** with **Windows Forms** for **.NET Framework 4.8.1**,
-following the 2026 rules, and modelled on the original Visual Basic program (its screens, its order of
-events, its pictures and its sounds).
+following the 2026 rules, and modelled on the original program (its screens, its order of events, its pictures
+and its sounds).
 
 The host runs the show in one window. The players and the audience watch a second window, the
 **Player Screen**, which normally goes on a projector or TV.
@@ -48,7 +48,7 @@ msbuild "Otaku Millionaire Hot Seat\Otaku Millionaire Hot Seat.csproj" /p:Config
    `Otaku Millionaire Hot Seat Setup.exe`. (Git ignores that folder.)
 
 Any `Otaku Millionaire Hot Seat Setup.exe` that was built before the script was changed to do this
-contains the old Visual Basic program, not this one. Do not hand such a file out: build a new one.
+contains the old program, not this one. Do not hand such a file out: build a new one.
 
 ## Running a show
 
@@ -330,7 +330,7 @@ rest of the text. A file with a character that this computer has no font for is 
 ### Where the written rules leave a choice
 
 The 2026 rules text is unclear or contradicts itself in a few places. The program reads them like
-this (the original Visual Basic program was the tie-breaker wherever it settles the point):
+this (the original program was the tie-breaker wherever it settles the point):
 
 - The text still carries pieces of a twelve-question version. "The 12th question" is read as the
   15th; "Trust the Computer cannot be used on Question 12" as "not on question 15"; and the Pass is
@@ -438,7 +438,6 @@ msbuild "Otaku Millionaire Hot Seat.Tests\Otaku Millionaire Hot Seat.Tests.cspro
 | `Otaku Millionaire Hot Seat\Show` | The order of the show: what the main button does next, what both screens show, which sound plays |
 | `Otaku Millionaire Hot Seat\Audio` | Sound names and playback |
 | `Otaku Millionaire Hot Seat\UI` | The host's window and its pages, and the Player Screen |
-| `Otaku Millionaire Hot Seat\Resources` | Pictures and sounds (shared with the original program) |
-| `Otaku Millionaire Hot Seat\*.vb`, `.vbproj`, `My Project` | The original Visual Basic program, kept as the reference. It is not part of the C# build. |
+| `Otaku Millionaire Hot Seat\Resources` | Pictures and sounds (those of the original program) |
 | `Otaku Millionaire Hot Seat.Tests` | The tests |
 | `Sample Questions` | Fifteen example question files |

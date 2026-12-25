@@ -9,7 +9,7 @@ namespace Otaku_Millionaire_Hot_Seat.Tests
 {
     public static class QuestionFileTests
     {
-        /// <summary>A file exactly as the original Visual Basic version expects it: thirteen lines.</summary>
+        /// <summary>A file exactly as the original program expects it: thirteen lines.</summary>
         private const string OriginalFormat =
             "Anime Studios\r\n" +
             "Which studio produced the film\r\n" +
