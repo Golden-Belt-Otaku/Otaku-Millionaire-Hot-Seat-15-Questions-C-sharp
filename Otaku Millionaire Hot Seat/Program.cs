@@ -41,6 +41,14 @@ namespace Otaku_Millionaire_Hot_Seat
         [STAThread]
         private static int Main(string[] args)
         {
+            // Nothing can be put next to a copy that was installed as an MSIX package: its
+            // replacement sounds are looked for among the program's own files instead.
+            if (AppPackage.IsInstalledAsPackage)
+            {
+                SoundBank.InstalledAsPackage = true;
+                SoundBank.PackageDataFolder = DataFolder;
+            }
+
             if (args.Length >= 1 && IsSwitch(args[0], "soundcheck"))
             {
                 return args.Length >= 2 ? SoundCheck.Run(args[1]) : SoundCheck.NoReportWritten;

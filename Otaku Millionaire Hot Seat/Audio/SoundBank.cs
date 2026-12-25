@@ -73,8 +73,15 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         /// <summary>Prefix of the embedded sound resources.</summary>
         public const string ResourcePrefix = "Sounds/";
 
-        /// <summary>Name of the optional override folder next to the program.</summary>
+        /// <summary>Name of the optional override folder, see <see cref="DefaultOverrideFolder"/>.</summary>
         public const string OverrideFolderName = "Sounds";
+
+        /// <summary>Set once, when the program starts: true for a copy that was installed as an MSIX
+        /// package. See <see cref="DefaultOverrideFolder"/>.</summary>
+        public static bool InstalledAsPackage { get; set; }
+
+        /// <summary>The folder an installed package keeps its own files in; its Sounds folder is there.</summary>
+        public static string PackageDataFolder { get; set; }
 
         private readonly Assembly _assembly;
         private readonly string _overrideFolder;
@@ -84,8 +91,8 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
         private readonly Dictionary<string, string> _rejected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         /// <param name="assembly">Assembly holding the embedded sounds; null uses this program.</param>
-        /// <param name="overrideFolder">Folder of replacement WAV files; null uses the "Sounds" folder next
-        /// to the program.</param>
+        /// <param name="overrideFolder">Folder of replacement WAV files; null uses
+        /// <see cref="DefaultOverrideFolder"/>.</param>
         public SoundBank(Assembly assembly = null, string overrideFolder = null)
         {
             _assembly = assembly ?? typeof(SoundBank).Assembly;
@@ -229,16 +236,33 @@ namespace Otaku_Millionaire_Hot_Seat.Audio
             return clip;
         }
 
-        private static string DefaultOverrideFolder()
+        /// <summary>
+        /// The folder this copy of the program takes replacement sounds from, or null when there is
+        /// none: the "Sounds" folder next to the program, or, for a copy that was installed as an MSIX
+        /// package (nothing can be put next to that one), the "Sounds" folder among the program's own
+        /// files.
+        /// </summary>
+        public static string DefaultOverrideFolder()
         {
             try
             {
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OverrideFolderName);
+                return OverrideFolderFor(
+                    InstalledAsPackage,
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    PackageDataFolder);
             }
-            catch (ArgumentException)
+            catch (Exception ex) when (ex is ArgumentException || ex is PlatformNotSupportedException)
             {
                 return null;
             }
+        }
+
+        /// <summary>The Sounds folder of a copy of the program: in <paramref name="dataFolder"/> for an
+        /// installed package, otherwise in <paramref name="programFolder"/>.</summary>
+        internal static string OverrideFolderFor(bool installedAsPackage, string programFolder, string dataFolder)
+        {
+            string parent = installedAsPackage ? dataFolder : programFolder;
+            return string.IsNullOrEmpty(parent) ? null : Path.Combine(parent, OverrideFolderName);
         }
 
         private SoundClip LoadOverride(string name)

@@ -48,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="AppPackage.cs" />
     <Compile Include="Audio\AudioPlayer.cs" />
     <Compile Include="Audio\SoundBank.cs" />
     <Compile Include="Audio\SoundCheck.cs" />
